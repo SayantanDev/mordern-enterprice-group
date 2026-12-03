@@ -7,7 +7,7 @@ import type { ApiContext } from '@/utils/route';
 
 const requireName =
   (field = 'name') =>
-  async (body: Record<string, any>, _ctx: ApiContext, existing?: any) => {
+  async (body: Record<string, unknown>, _ctx: ApiContext, existing?: unknown) => {
     if (!existing && !body[field]) throw bad(`${field} is required`);
     return body;
   };
@@ -98,7 +98,7 @@ export const users = crud(M.User, {
     if (dup) throw bad('Username already taken');
     if (body.password) {
       const tmp = new M.User();
-      await tmp.setPassword(body.password);
+      await tmp.setPassword(String(body.password));
       body.passwordHash = tmp.passwordHash;
       body.mustResetPassword = false;
       delete body.password;
@@ -133,7 +133,7 @@ export async function supplierLedger(ctx: ApiContext) {
     M.PurchaseInvoice.find({ supplier: supplier._id, isDeleted: { $ne: true } }).lean(),
     M.PurchasePayment.find({ supplier: supplier._id, isDeleted: { $ne: true } }).lean(),
   ]);
-  const rows: Record<string, any>[] = [
+  const rows: { date: Date; credit: number; debit: number; refType: string; ref?: string; refId: number; closingBalance?: number }[] = [
     ...invoices.map((i) => ({
       date: i.purchaseDate,
       credit: i.grandTotal,
@@ -150,7 +150,7 @@ export async function supplierLedger(ctx: ApiContext) {
       ref: p.invoiceNo,
       refId: p._id,
     })),
-  ].sort((a, b) => new Date(a.date as any).getTime() - new Date(b.date as any).getTime());
+  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   let bal = 0;
   rows.forEach((r) => (r.closingBalance = bal = Math.round((bal + r.credit - r.debit) * 100) / 100));

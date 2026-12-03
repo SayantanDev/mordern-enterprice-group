@@ -9,7 +9,7 @@ export interface ApiContext<P extends Record<string, string> = Record<string, st
   user?: UserDocument;
   params: P;
   query: Record<string, string>;
-  body: Record<string, any>;
+  body: Record<string, unknown>;
 }
 
 export interface RouteOptions {

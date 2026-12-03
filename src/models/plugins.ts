@@ -42,8 +42,11 @@ export interface BaseFields {
 }
 
 // Shared fields and behavior for every entity.
-export function base(schema: Schema<never, never, never>, { counter }: { counter?: string } = {}): void {
-  schema.add({
+export function base<T, TModel, TMethods>(
+  schema: Schema<T, TModel, TMethods>,
+  { counter }: { counter?: string } = {}
+): void {
+  (schema as unknown as Schema<BaseFields>).add({
     _id: Number,
     addedBy: { type: Number, ref: 'User' },
     isDeleted: { type: Boolean, default: false, index: true },

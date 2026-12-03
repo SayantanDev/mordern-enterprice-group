@@ -3,46 +3,46 @@ import type { HydratedDocument, Model, PopulateOptions } from 'mongoose';
 import { notFound, escapeRx, dateRange } from './http';
 import { withApi, type ApiContext, type RouteOptions } from './route';
 
-export interface CrudOptions<T = any, TMethods = any> {
+export interface CrudOptions<T = Record<string, unknown>, TMethods = object> {
   search?: string[];
   filters?: string[];
   dateField?: string;
   populate?: PopulateOptions | PopulateOptions[];
   sort?: Record<string, 1 | -1>;
   prepare?: (
-    body: Record<string, any>,
+    body: Record<string, unknown>,
     ctx: ApiContext,
     existingDoc?: HydratedDocument<T, TMethods>
-  ) => Promise<Record<string, any>> | Record<string, any>;
+  ) => Promise<Record<string, unknown>> | Record<string, unknown>;
   afterSave?: (
     doc: HydratedDocument<T, TMethods>,
     ctx: ApiContext,
-    before?: Record<string, any>
+    before?: Record<string, unknown>
   ) => Promise<void> | void;
 }
 
-export interface CrudController<T = any, TMethods = any> {
-  list: (ctx: ApiContext) => Promise<Record<string, any>>;
+export interface CrudController<T = Record<string, unknown>, TMethods = object> {
+  list: (ctx: ApiContext) => Promise<Record<string, unknown>>;
   get: (ctx: ApiContext) => Promise<HydratedDocument<T, TMethods>>;
   create: (ctx: ApiContext) => Promise<NextResponse>;
   update: (ctx: ApiContext) => Promise<HydratedDocument<T, TMethods>>;
   remove: (ctx: ApiContext) => Promise<{ message: string; id: unknown }>;
   restore: (ctx: ApiContext) => Promise<HydratedDocument<T, TMethods>>;
-  buildQuery: (q: Record<string, string>) => Record<string, any>;
+  buildQuery: (q: Record<string, string>) => Record<string, unknown>;
   load: (id: string | number) => Promise<HydratedDocument<T, TMethods>>;
 }
 
 /**
  * Builds list/get/create/update/remove/restore handlers for a Mongoose model.
  */
-export function crud<T = any, TMethods = any>(
-  TargetModel: Model<T, any, TMethods>,
+export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMethods = object>(
+  TargetModel: Model<T, TQueryHelpers, TMethods>,
   opts: CrudOptions<T, TMethods> = {}
 ): CrudController<T, TMethods> {
   const { search = [], filters = [], dateField, populate, sort = { _id: -1 }, prepare, afterSave } = opts;
 
   const buildQuery = (q: Record<string, string>) => {
-    const query: Record<string, any> = q.includeDeleted === 'true' ? {} : { isDeleted: { $ne: true } };
+    const query: Record<string, unknown> = q.includeDeleted === 'true' ? {} : { isDeleted: { $ne: true } };
     for (const f of filters) {
       if (q[f] === undefined || q[f] === '') continue;
       const v = q[f];
@@ -50,8 +50,9 @@ export function crud<T = any, TMethods = any>(
     }
     if (q.search && search.length) {
       const rx = new RegExp(escapeRx(q.search), 'i');
-      query.$or = search.map((f) => ({ [f]: rx }));
-      if (/^\d+$/.test(q.search)) query.$or.push({ _id: Number(q.search) });
+      const orClauses: Record<string, unknown>[] = search.map((f) => ({ [f]: rx }));
+      if (/^\d+$/.test(q.search)) orClauses.push({ _id: Number(q.search) });
+      query.$or = orClauses;
     }
     if (dateField) {
       const r = dateRange(q.from, q.to);
@@ -74,12 +75,15 @@ export function crud<T = any, TMethods = any>(
         });
     }
     const query = buildQuery(q);
-    let cursor = TargetModel.find(query).sort(sortSpec).skip((page - 1) * limit).limit(limit);
-    if (q.fields) cursor = cursor.select(String(q.fields).split(',').join(' '));
-    if (populate && q.populate === '1') cursor = cursor.populate(populate);
+    const cursor = TargetModel.find(query as Record<string, never>)
+      .sort(sortSpec)
+      .skip((page - 1) * limit)
+      .limit(limit);
+    if (q.fields) cursor.select(String(q.fields).split(',').join(' '));
+    if (populate && q.populate === '1') cursor.populate(populate);
     const [data, total] = await Promise.all([
-      cursor.lean({ virtuals: true }) as Promise<Record<string, any>[]>,
-      TargetModel.countDocuments(query),
+      cursor.lean({ virtuals: true }) as unknown as Promise<Record<string, unknown>[]>,
+      TargetModel.countDocuments(query as Record<string, never>),
     ]);
     data.forEach((d) => (d.id = d._id));
     return { total, page, limit, pages: Math.ceil(total / limit), data };
@@ -96,42 +100,44 @@ export function crud<T = any, TMethods = any>(
   const get = async (ctx: ApiContext) => load(ctx.params.id);
 
   const create = async (ctx: ApiContext) => {
-    let body = { ...ctx.body };
+    let body: Record<string, unknown> = { ...ctx.body };
     delete body._id;
     delete body.id;
     if (prepare) body = await prepare(body, ctx);
     const doc = new TargetModel({ ...body, addedBy: ctx.user?._id });
     await doc.save();
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx);
-    const out = afterSave ? await load((doc as any)._id) : doc;
+    const docId = (doc as unknown as { _id: number })._id;
+    const out = afterSave ? await load(docId) : doc;
     return NextResponse.json(out, { status: 201 });
   };
 
   const update = async (ctx: ApiContext) => {
     const doc = await TargetModel.findById(Number(ctx.params.id));
     if (!doc) throw notFound(TargetModel.modelName);
-    const before = doc.toObject() as Record<string, any>;
-    let body = { ...ctx.body };
+    const before = doc.toObject() as Record<string, unknown>;
+    let body: Record<string, unknown> = { ...ctx.body };
     ['_id', 'id', 'addedBy', 'createdAt', 'updatedAt'].forEach((k) => delete body[k]);
     if (prepare) body = await prepare(body, ctx, doc as HydratedDocument<T, TMethods>);
     doc.set(body);
     await doc.save();
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx, before);
-    return afterSave ? await load((doc as any)._id) : (doc as HydratedDocument<T, TMethods>);
+    const docId = (doc as unknown as { _id: number })._id;
+    return afterSave ? await load(docId) : (doc as HydratedDocument<T, TMethods>);
   };
 
   // Soft delete, like the portal (is_deleted flag). ?hard=true removes it permanently.
   const remove = async (ctx: ApiContext) => {
     const doc = await TargetModel.findById(Number(ctx.params.id));
     if (!doc) throw notFound(TargetModel.modelName);
-    const before = doc.toObject() as Record<string, any>;
+    const before = doc.toObject() as Record<string, unknown>;
     if (ctx.query.hard === 'true') await doc.deleteOne();
     else {
-      (doc as any).isDeleted = true;
+      (doc as unknown as { isDeleted: boolean }).isDeleted = true;
       await doc.save();
     }
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx, before);
-    return { message: `${TargetModel.modelName} deleted`, id: (doc as any)._id };
+    return { message: `${TargetModel.modelName} deleted`, id: (doc as unknown as { _id: unknown })._id };
   };
 
   const restore = async (ctx: ApiContext) => {
@@ -144,14 +150,14 @@ export function crud<T = any, TMethods = any>(
   return { list, get, create, update, remove, restore, buildQuery, load };
 }
 
-export function crudCollectionHandlers(c: CrudController, opts: RouteOptions = {}) {
+export function crudCollectionHandlers<T, TMethods>(c: CrudController<T, TMethods>, opts: RouteOptions = {}) {
   return {
     GET: withApi(c.list, opts),
     POST: withApi(c.create, opts),
   };
 }
 
-export function crudItemHandlers(c: CrudController, opts: RouteOptions = {}) {
+export function crudItemHandlers<T, TMethods>(c: CrudController<T, TMethods>, opts: RouteOptions = {}) {
   return {
     GET: withApi<{ id: string }>(c.get, opts),
     PUT: withApi<{ id: string }>(c.update, opts),
@@ -160,7 +166,7 @@ export function crudItemHandlers(c: CrudController, opts: RouteOptions = {}) {
   };
 }
 
-export function crudRestoreHandler(c: CrudController, opts: RouteOptions = {}) {
+export function crudRestoreHandler<T, TMethods>(c: CrudController<T, TMethods>, opts: RouteOptions = {}) {
   return {
     POST: withApi<{ id: string }>(c.restore, opts),
   };

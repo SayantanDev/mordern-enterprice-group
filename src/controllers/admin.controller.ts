@@ -27,7 +27,7 @@ function startJob(name: string, fn: (log: (m: string) => void) => Promise<void>)
   const log = (m: string) => activeJob.log.push(`${new Date().toISOString()} ${m}`);
   fn(log)
     .then(() => log('done'))
-    .catch((e: any) => log(`failed: ${e.message}`))
+    .catch((e: unknown) => log(`failed: ${e instanceof Error ? e.message : String(e)}`))
     .finally(() => {
       state.last = activeJob;
       state.running = null;
@@ -37,7 +37,11 @@ function startJob(name: string, fn: (log: (m: string) => void) => Promise<void>)
 
 // POST /api/admin/sync { only?: [...], details?: true, migrate?: true }
 export async function sync(ctx: ApiContext) {
-  const { only = [], details = true, migrate: doMigrate = true } = ctx.body || {};
+  const { only = [], details = true, migrate: doMigrate = true } = (ctx.body || {}) as {
+    only?: string[];
+    details?: boolean;
+    migrate?: boolean;
+  };
   const ok = startJob('sync', async (log) => {
     log('sync lists');
     await runSync(only);

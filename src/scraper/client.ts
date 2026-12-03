@@ -6,7 +6,8 @@ const FORM = {
   'Content-Type': 'application/x-www-form-urlencoded',
   'X-Requested-With': 'XMLHttpRequest',
 };
-const enc = (o: Record<string, any>) => new URLSearchParams(o).toString();
+const enc = (o: Record<string, string | number>) =>
+  new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
 
 export default class SourceClient {
   creds: { username?: string; password?: string };
@@ -27,17 +28,19 @@ export default class SourceClient {
 
   async login(): Promise<void> {
     await this.http.get('/modern-login');
-    const { data } = await this.http.post('/modern-login', enc({ ...this.creds, login_now: '' }), {
-      headers: FORM,
-    });
+    const { data } = await this.http.post(
+      '/modern-login',
+      enc({ username: this.creds.username || '', password: this.creds.password || '', login_now: '' }),
+      { headers: FORM }
+    );
     if (!data || data.result !== true) {
       throw new Error(`Login failed: ${JSON.stringify(data).slice(0, 200)}`);
     }
   }
 
   // Pages through a DataTables server-side endpoint and returns every row.
-  async fetchTable(path: string, pageSize = 500): Promise<{ rows: Record<string, any>[]; total: number }> {
-    const rows: Record<string, any>[] = [];
+  async fetchTable(path: string, pageSize = 500): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+    const rows: Record<string, unknown>[] = [];
     let total = Infinity;
     for (let start = 0, draw = 1; start < total; start += pageSize, draw++) {
       const body = {

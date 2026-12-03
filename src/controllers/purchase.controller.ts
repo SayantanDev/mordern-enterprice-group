@@ -37,9 +37,10 @@ const baseInvoices = crud(M.PurchaseInvoice, {
       supplierMobile: body.supplierMobile ?? supplier.mobile,
     });
     if (body.items || !existing) {
-      const hydrated = await B.hydrateItems(body.items || []);
-      body.items = B.computePurchaseLines(hydrated);
-      body.grandTotal = round2(body.items.reduce((s: number, l: any) => s + l.totalAmount, 0));
+      const hydrated = await B.hydrateItems((body.items as Record<string, unknown>[]) || []);
+      const computed = B.computePurchaseLines(hydrated);
+      body.items = computed;
+      body.grandTotal = round2(computed.reduce((s, l) => s + l.totalAmount, 0));
     }
     if (!existing && !body.invoiceNo) body.invoiceNo = await B.nextPurchaseInvoiceNo();
     delete body.dueAmount;
@@ -47,7 +48,9 @@ const baseInvoices = crud(M.PurchaseInvoice, {
   },
   afterSave: async (doc, _ctx, before) => {
     await sync(doc);
-    if (before && before.supplier !== doc.supplier) await B.recalcSupplierBalance(before.supplier);
+    if (before && before.supplier !== doc.supplier) {
+      await B.recalcSupplierBalance(before.supplier as number | undefined);
+    }
   },
 });
 
@@ -95,7 +98,7 @@ export const returns = {
     const inv = await M.PurchaseInvoice.findById(Number(invId));
     if (!inv) throw bad('invoice is required');
     if (!Array.isArray(items) || !items.length) throw bad('items are required');
-    const out = items.map((r: any) => {
+    const out = (items as { line: string; returnQuantity: number }[]).map((r) => {
       const line = inv.items.id(r.line);
       if (!line) throw bad(`Line ${r.line} not on invoice`);
       const q = Number(r.returnQuantity) || 0;

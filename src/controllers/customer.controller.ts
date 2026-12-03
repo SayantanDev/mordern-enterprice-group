@@ -31,7 +31,7 @@ async function ledger(ctx: ApiContext) {
     M.SalesInvoice.find({ customer: customer._id, isDeleted: { $ne: true }, isCancel: { $ne: true } }).lean(),
     M.SalesPayment.find({ customer: customer._id, isDeleted: { $ne: true } }).lean(),
   ]);
-  let rows: Record<string, any>[] = [
+  let rows: { date: Date; debit: number; credit: number; refType: string; ref?: string; refId: number; mode?: string; closingBalance?: number }[] = [
     ...invoices.map((i) => ({
       date: i.invoiceDate,
       debit: i.payableAmount,
@@ -41,7 +41,7 @@ async function ledger(ctx: ApiContext) {
       refId: i._id,
     })),
     ...payments.map((p) => ({
-      date: p.paymentDate || p.createdAt,
+      date: p.paymentDate || p.createdAt!,
       debit: 0,
       credit: p.amount + (p.discountApplied || 0),
       refType: 'Sales Payment',
@@ -49,14 +49,14 @@ async function ledger(ctx: ApiContext) {
       refId: p._id,
       mode: p.mode,
     })),
-  ].sort((a, b) => new Date(a.date as any).getTime() - new Date(b.date as any).getTime() || b.debit - a.debit);
+  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || b.debit - a.debit);
 
   let bal = 0;
   rows.forEach((r) => (r.closingBalance = bal = round2(bal + r.debit - r.credit)));
   let opening = 0;
   if (range) {
     const before = rows.filter((r) => range.$gte && new Date(r.date) < range.$gte);
-    opening = before.length ? before[before.length - 1].closingBalance : 0;
+    opening = before.length ? (before[before.length - 1].closingBalance ?? 0) : 0;
     rows = rows.filter(
       (r) => (!range.$gte || new Date(r.date) >= range.$gte) && (!range.$lte || new Date(r.date) <= range.$lte)
     );

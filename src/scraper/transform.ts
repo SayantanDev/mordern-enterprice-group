@@ -41,8 +41,8 @@ export function parseDate(v: unknown): Date | null {
   return null;
 }
 
-export function cleanRow(raw: Record<string, any>): Record<string, any> {
-  const doc: Record<string, any> = {};
+export function cleanRow(raw: Record<string, unknown>): Record<string, unknown> {
+  const doc: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (DROP.has(k)) continue;
     let val = typeof v === 'string' && HTML.test(v) ? htmlToText(v) : v;
@@ -55,18 +55,18 @@ export function cleanRow(raw: Record<string, any>): Record<string, any> {
 const snake = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'col';
 
 // Parses the first <table> of a report into objects keyed by its header row.
-export function parseReportTable(html: string): Record<string, any>[] {
+export function parseReportTable(html: string): Record<string, unknown>[] {
   const $ = cheerio.load(html);
   const table = $('table').first();
   if (!table.length) return [];
   const headerRow = table.find('thead tr').first().length ? table.find('thead tr').first() : table.find('tr').first();
   const headers = headerRow.find('th,td').map((_, c) => snake($(c).text().trim())).get();
-  const rows: Record<string, any>[] = [];
+  const rows: Record<string, unknown>[] = [];
   table.find('tr').each((_, tr) => {
     if (tr === headerRow[0]) return;
     const cells = $(tr).find('td');
     if (!cells.length) return;
-    const doc: Record<string, any> = {};
+    const doc: Record<string, unknown> = {};
     cells.each((i, td) => {
       const key = headers[i] || `col_${i}`;
       const text = $(td).text().replace(/\s+/g, ' ').trim();

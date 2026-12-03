@@ -23,7 +23,7 @@ export const nextPurchaseInvoiceNo = (peek?: boolean) => takeNumber('purchasePre
 
 // ---------- maths ----------
 // netPrice = (area > 0 ? area : 1) * quantity * unitPrice   (glass is priced per sq.ft)
-export function computeSalesLines(lines: Record<string, any>[] = []) {
+export function computeSalesLines(lines: Record<string, unknown>[] = []) {
   if (!Array.isArray(lines) || !lines.length) throw bad('At least one item line is required');
   return lines.map((l, i) => {
     if (!l.item && !l.itemName) throw bad(`Line ${i + 1}: item is required`);
@@ -46,7 +46,7 @@ export function computeSalesLines(lines: Record<string, any>[] = []) {
   });
 }
 
-export function computeTotals(lines: { netPrice: number }[], body: Record<string, any>) {
+export function computeTotals(lines: { netPrice: number }[], body: Record<string, unknown>) {
   const grandTotal = round2(lines.reduce((s, l) => s + l.netPrice, 0));
   const discount = Number(body.discount) || 0;
   const shippingCharge = Number(body.shippingCharge) || 0;
@@ -57,7 +57,7 @@ export function computeTotals(lines: { netPrice: number }[], body: Record<string
   return { grandTotal, discount, shippingCharge, extraCharge, creditNote, payableAmount };
 }
 
-export function computePurchaseLines(lines: Record<string, any>[] = []) {
+export function computePurchaseLines(lines: Record<string, unknown>[] = []) {
   if (!Array.isArray(lines) || !lines.length) throw bad('At least one item line is required');
   return lines.map((l, i) => {
     if (!l.item) throw bad(`Line ${i + 1}: item is required`);
@@ -80,7 +80,7 @@ export function computePurchaseLines(lines: Record<string, any>[] = []) {
 }
 
 // Fill itemName / prices from the item master when only the id is given.
-export async function hydrateItems(lines: Record<string, any>[]) {
+export async function hydrateItems(lines: Record<string, unknown>[]) {
   const ids = [...new Set(lines.map((l) => Number(l.item)).filter(Boolean))];
   const items = new Map((await M.Item.find({ _id: { $in: ids } }).lean()).map((i) => [i._id, i]));
   return lines.map((l) => {
@@ -142,7 +142,7 @@ export async function recalcSupplierBalance(supplierId?: number | { _id?: number
 }
 
 // Finds a customer by id or mobile, or creates one — the portal does this when billing a new walk-in.
-export async function resolveCustomer(body: Record<string, any>, userId?: number) {
+export async function resolveCustomer(body: Record<string, unknown>, userId?: number) {
   if (body.customer) {
     const c = await M.Customer.findById(Number(body.customer));
     if (!c) throw bad(`Customer ${body.customer} not found`);

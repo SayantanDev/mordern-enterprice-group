@@ -9,13 +9,13 @@ const num = (s: unknown): number => {
   const n = Number(String(s ?? '').replace(/[,\s]/g, ''));
   return Number.isFinite(n) ? n : 0;
 };
-const txt = ($el: cheerio.Cheerio<any>) => $el.text().replace(/\s+/g, ' ').trim();
+const txt = ($el: ReturnType<cheerio.CheerioAPI>) => $el.text().replace(/\s+/g, ' ').trim();
 
 // view-sales-invoice / view-sales-quotation: "Sl No | Item Name(+cutting size) | Description | Wholesale | Unit | Area | Qty | Net"
 export function parseSalesView(html: string) {
   const $ = cheerio.load(html);
   const table = $('table').filter((_, t) => /^Sl No/i.test(txt($(t).find('tr').first()))).first();
-  const lines: Record<string, any>[] = [];
+  const lines: Record<string, unknown>[] = [];
   table
     .find('tr')
     .slice(1)
@@ -40,7 +40,7 @@ export function parseSalesView(html: string) {
 // add-purchase-invoice?e_id= : editable rows with item ids and discount details
 export function parsePurchaseEdit(html: string) {
   const $ = cheerio.load(html);
-  const lines: Record<string, any>[] = [];
+  const lines: Record<string, unknown>[] = [];
   $('select[name="item_id[]"]').each((_, sel) => {
     const tr = $(sel).closest('tr');
     const opt = $(sel).find('option[selected]');
@@ -69,7 +69,7 @@ export const TARGETS: Record<
     from: string;
     to: string;
     url: (id: number) => string;
-    parse: (html: string) => Record<string, any>[];
+    parse: (html: string) => Record<string, unknown>[];
   }
 > = {
   'sales-invoice-lines': {
@@ -110,7 +110,7 @@ export async function scrapeDetails(
   for (const key of which) {
     const t = TARGETS[key];
     if (!t) throw new Error(`Unknown detail target "${key}"`);
-    const out = db.collection<{ _id: number; stamp?: string; lines?: any[]; fetchedAt?: Date }>(t.to);
+    const out = db.collection<{ _id: number; stamp?: string; lines?: Record<string, unknown>[]; fetchedAt?: Date }>(t.to);
     const docs = await db
       .collection<{ sourceId: number; time_stamp?: string }>(t.from)
       .find({}, { projection: { sourceId: 1, time_stamp: 1 } })
@@ -140,10 +140,10 @@ export async function scrapeDetails(
             );
             ok++;
             break;
-          } catch (e: any) {
+          } catch (e: unknown) {
             if (attempt === 3) {
               failed++;
-              log(`  [fail] ${key} #${d.sourceId}: ${e.message}`);
+              log(`  [fail] ${key} #${d.sourceId}: ${e instanceof Error ? e.message : String(e)}`);
             } else {
               await new Promise((r) => setTimeout(r, 1000 * attempt));
             }

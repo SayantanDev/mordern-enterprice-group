@@ -1,5 +1,5 @@
 // Portal reports, computed live from MongoDB. All accept ?from=YYYY-MM-DD&to=YYYY-MM-DD (or DD-MM-YYYY).
-import type { Model } from 'mongoose';
+import type { PipelineStage } from 'mongoose';
 import * as M from '@/models';
 import { dateRange, round2 } from '@/utils/http';
 import type { ApiContext } from '@/utils/route';
@@ -16,7 +16,7 @@ const live = { isDeleted: { $ne: true } };
 
 // Collection By Employee — ?users=4,5&modes=CASH,UPI
 export async function collectionByEmployee(ctx: ApiContext) {
-  const match: Record<string, any> = { ...live };
+  const match: Record<string, unknown> = { ...live };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.paymentDate = r;
   if (nums(ctx.query.users).length) match.receivedBy = { $in: nums(ctx.query.users) };
@@ -56,8 +56,13 @@ export async function collectionByEmployee(ctx: ApiContext) {
 export async function profitLoss(ctx: ApiContext) {
   const r = dateRange(ctx.query.from, ctx.query.to);
   const user = Number(ctx.query.user) || undefined;
-  const sum = async (TargetModel: Model<any>, field: string, dateField: string, extra: Record<string, any> = {}) => {
-    const match: Record<string, any> = { ...live, ...extra };
+  const sum = async (
+    TargetModel: { aggregate: (p: PipelineStage[]) => Promise<{ t?: number }[]> },
+    field: string,
+    dateField: string,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const match: Record<string, unknown> = { ...live, ...extra };
     if (r) match[dateField] = r;
     if (user) match.addedBy = user;
     const [a] = await TargetModel.aggregate([{ $match: match }, { $group: { _id: null, t: { $sum: `$${field}` } } }]);
@@ -85,7 +90,7 @@ export async function profitLoss(ctx: ApiContext) {
 
 // Expense Report — ?users=4,6&categories=15
 export async function expenseReport(ctx: ApiContext) {
-  const match: Record<string, any> = { ...live };
+  const match: Record<string, unknown> = { ...live };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.expenseDate = r;
   if (nums(ctx.query.users).length) match.addedBy = { $in: nums(ctx.query.users) };
@@ -112,7 +117,7 @@ export async function expenseReport(ctx: ApiContext) {
 
 // Item Status Report — one row per invoice line. ?status=P&user=4&page=1&limit=500
 export async function itemStatus(ctx: ApiContext) {
-  const match: Record<string, any> = { ...live, isCancel: { $ne: true } };
+  const match: Record<string, unknown> = { ...live, isCancel: { $ne: true } };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.invoiceDate = r;
   if (Number(ctx.query.user)) match.addedBy = Number(ctx.query.user);
@@ -152,7 +157,7 @@ export async function itemStatus(ctx: ApiContext) {
 
 // Item wise Sales Report — ?items=556,12
 export async function itemwise(ctx: ApiContext) {
-  const match: Record<string, any> = { ...live, isCancel: { $ne: true } };
+  const match: Record<string, unknown> = { ...live, isCancel: { $ne: true } };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.invoiceDate = r;
   const ids = nums(ctx.query.items);
@@ -187,7 +192,7 @@ export async function itemwise(ctx: ApiContext) {
 
 // Referred By Report — number of quotations per referrer. ?refBy=1,2
 export async function referredBy(ctx: ApiContext) {
-  const match: Record<string, any> = { ...live, referredBy: { $gt: 0 } };
+  const match: Record<string, unknown> = { ...live, referredBy: { $gt: 0 } };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.quotationDate = r;
   if (nums(ctx.query.refBy).length) match.referredBy = { $in: nums(ctx.query.refBy) };
@@ -262,7 +267,12 @@ export async function dashboard(ctx: ApiContext) {
   const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
   const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const r = dateRange(ctx.query.from || ymd, ctx.query.to || ymd)!;
-  const sumOf = async (TargetModel: Model<any>, field: string, dateField: string, extra: Record<string, any> = {}) => {
+  const sumOf = async (
+    TargetModel: { aggregate: (p: PipelineStage[]) => Promise<{ t?: number; n?: number }[]> },
+    field: string,
+    dateField: string,
+    extra: Record<string, unknown> = {}
+  ) => {
     const [a] = await TargetModel.aggregate([
       { $match: { ...live, ...extra, [dateField]: r } },
       { $group: { _id: null, t: { $sum: `$${field}` }, n: { $sum: 1 } } },

@@ -4,7 +4,7 @@ import { bad, escapeRx, HttpError } from '@/utils/http';
 import type { ApiContext } from '@/utils/route';
 
 export async function login(ctx: ApiContext) {
-  const { username, password } = ctx.body || {};
+  const { username, password } = (ctx.body || {}) as { username?: string; password?: string };
   if (!username || !password) throw bad('username and password are required');
   const user = await User.findOne({
     username: new RegExp(`^${escapeRx(username)}$`, 'i'),
@@ -22,7 +22,10 @@ export function me(ctx: ApiContext) {
 }
 
 export async function changePassword(ctx: ApiContext) {
-  const { currentPassword, newPassword } = ctx.body || {};
+  const { currentPassword, newPassword } = (ctx.body || {}) as {
+    currentPassword?: string;
+    newPassword?: string;
+  };
   if (!newPassword || String(newPassword).length < 6) {
     throw bad('newPassword must be at least 6 characters');
   }

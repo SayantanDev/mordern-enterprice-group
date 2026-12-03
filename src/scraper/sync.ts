@@ -106,9 +106,9 @@ export async function runSync(only: string[] = []) {
       try {
         Object.assign(result, await handlers[src.kind](client, src, db));
         console.log(`  [ok]   ${src.key.padEnd(30)} -> ${src.collection.padEnd(30)} ${result.count}/${result.total}`);
-      } catch (err: any) {
-        result.error = err.message;
-        console.log(`  [fail] ${src.key.padEnd(30)} ${err.message}`);
+      } catch (err: unknown) {
+        result.error = err instanceof Error ? err.message : String(err);
+        console.log(`  [fail] ${src.key.padEnd(30)} ${result.error}`);
         // Session may have expired mid-run; log in again for the next source.
         await client.login().catch(() => {});
       }
@@ -118,9 +118,9 @@ export async function runSync(only: string[] = []) {
     }
     const failed = log.results.filter((r) => r.error).length;
     log.status = failed === 0 ? 'success' : failed === log.results.length ? 'failed' : 'partial';
-  } catch (err: any) {
+  } catch (err: unknown) {
     log.status = 'failed';
-    log.results.push({ key: 'login', error: err.message });
+    log.results.push({ key: 'login', error: err instanceof Error ? err.message : String(err) });
     throw err;
   } finally {
     log.finishedAt = new Date();

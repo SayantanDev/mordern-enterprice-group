@@ -7,7 +7,7 @@ import * as M from '@/models';
 import { Counter } from '@/models/plugins';
 
 const db = () => mongoose.connection.db!;
-const raw = (name: string) => db().collection<Record<string, any>>(`raw_${name}`).find({}).toArray();
+const raw = (name: string) => db().collection<Record<string, unknown>>(`raw_${name}`).find({}).toArray();
 
 // ---------- helpers ----------
 const n = (v: unknown): number => {
@@ -37,23 +37,27 @@ export function istDate(v: unknown): Date | undefined {
   return isNaN(d.getTime()) ? undefined : d;
 }
 
-async function upsertAll(TargetModel: Model<any>, docs: Record<string, any>[], log: (msg: string) => void) {
+async function upsertAll<T, TQueryHelpers = object, TMethods = object>(
+  TargetModel: Model<T, TQueryHelpers, TMethods>,
+  docs: Record<string, unknown>[],
+  log: (msg: string) => void
+) {
   const now = new Date();
   for (let i = 0; i < docs.length; i += 1000) {
     const ops = docs.slice(i, i + 1000).map((d) => {
-      const doc = new TargetModel(d).toObject({ depopulate: true }) as Record<string, any>;
+      const doc = new TargetModel(d).toObject({ depopulate: true }) as Record<string, unknown>;
       doc.createdAt = d.createdAt || now;
       doc.updatedAt = now;
       return { replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } };
     });
-    if (ops.length) await TargetModel.collection.bulkWrite(ops as any, { ordered: false });
+    if (ops.length) await TargetModel.collection.bulkWrite(ops as never, { ordered: false });
   }
   const last = docs.reduce((mx, d) => Math.max(mx, Number(d._id) || 0), 0);
   await Counter.updateOne({ _id: TargetModel.collection.name }, { $max: { seq: last } }, { upsert: true });
   log(`  ${TargetModel.modelName.padEnd(18)} ${docs.length}`);
 }
 
-const common = (r: Record<string, any>) => ({
+const common = (r: Record<string, unknown>) => ({
   _id: Number(r.sourceId ?? r.id),
   addedBy: id(r.added_by),
   isDeleted: yes(r.is_deleted),
@@ -66,7 +70,7 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
 
   // Users first so names ("LUCKY") can be mapped to ids.
   const rawUsers = await raw('users');
-  const users: Record<string, any>[] = rawUsers.map((r) => {
+  const users: Record<string, unknown>[] = rawUsers.map((r) => {
     const access = s(r.user_access)
       .split(/[,\n]+/)
       .map((x) => x.trim())
@@ -90,29 +94,31 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
   const seen = new Set<string>();
   users
     .slice()
-    .sort((a, b) => Number(a.isDeleted) - Number(b.isDeleted) || b._id - a._id)
+    .sort((a, b) => Number(a.isDeleted) - Number(b.isDeleted) || Number(b._id) - Number(a._id))
     .forEach((u) => {
-      if (seen.has(u.username.toUpperCase())) u.username = `${u.username}_${u._id}`;
-      seen.add(u.username.toUpperCase());
+      const uname = String(u.username || '');
+      if (seen.has(uname.toUpperCase())) u.username = `${uname}_${u._id}`;
+      seen.add(String(u.username || '').toUpperCase());
     });
   // keep existing password hashes for users already in the app
   const hashes = new Map<number, string>(
-    (await M.User.collection.find({}, { projection: { passwordHash: 1 } }).toArray()).map((u: any) => [
+    (await M.User.collection.find({}, { projection: { passwordHash: 1 } }).toArray()).map((u) => [
       Number(u._id),
-      u.passwordHash,
+      String((u as { passwordHash?: string }).passwordHash || ''),
     ])
   );
   users.forEach((u) => {
-    if (hashes.get(u._id)) {
-      u.passwordHash = hashes.get(u._id);
+    const h = hashes.get(Number(u._id));
+    if (h) {
+      u.passwordHash = h;
       u.mustResetPassword = false;
     }
   });
   await upsertAll(M.User, users, log);
   const userByName = new Map<string, number>();
   users.forEach((u) => {
-    userByName.set(u.fullName.toUpperCase(), u._id);
-    userByName.set(u.username.toUpperCase(), u._id);
+    userByName.set(String(u.fullName || '').toUpperCase(), Number(u._id));
+    userByName.set(String(u.username || '').toUpperCase(), Number(u._id));
   });
   const userId = (v: unknown) => (/^\d+$/.test(s(v)) ? Number(v) : userByName.get(s(v).toUpperCase()));
 
@@ -254,7 +260,7 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
     statusPool.get(k)!.push(STATUS[s(r.status).toUpperCase()] || 'P');
   }
 
-  const salesLine = (l: Record<string, any>, invoiceNo: string | null) => {
+  const salesLine = (l: Record<string, unknown>, invoiceNo: string | null) => {
     const k = [invoiceNo, l.itemName, l.cuttingSize].join('|').toUpperCase();
     const pool = statusPool.get(k);
     return {
@@ -272,8 +278,8 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
   };
 
   // Sales invoices
-  const invLines = new Map<number, any[]>(
-    (await db().collection<{ _id: number; lines: any[] }>('raw_sales_invoice_lines').find().toArray()).map((d) => [d._id, d.lines])
+  const invLines = new Map<number, Record<string, unknown>[]>(
+    (await db().collection<{ _id: number; lines: Record<string, unknown>[] }>('raw_sales_invoice_lines').find().toArray()).map((d) => [d._id, d.lines])
   );
   const rawInv = await raw('sales_invoices');
   const invoices = rawInv.map((r) => {
@@ -351,8 +357,8 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
   );
 
   // Quotations
-  const quotLines = new Map<number, any[]>(
-    (await db().collection<{ _id: number; lines: any[] }>('raw_sales_quotation_lines').find().toArray()).map((d) => [d._id, d.lines])
+  const quotLines = new Map<number, Record<string, unknown>[]>(
+    (await db().collection<{ _id: number; lines: Record<string, unknown>[] }>('raw_sales_quotation_lines').find().toArray()).map((d) => [d._id, d.lines])
   );
   await upsertAll(
     M.SalesQuotation,
@@ -387,8 +393,8 @@ export async function migrate({ log = console.log }: { log?: (msg: string) => vo
   );
 
   // Purchase invoices
-  const purLines = new Map<number, any[]>(
-    (await db().collection<{ _id: number; lines: any[] }>('raw_purchase_invoice_lines').find().toArray()).map((d) => [d._id, d.lines])
+  const purLines = new Map<number, Record<string, unknown>[]>(
+    (await db().collection<{ _id: number; lines: Record<string, unknown>[] }>('raw_purchase_invoice_lines').find().toArray()).map((d) => [d._id, d.lines])
   );
   const DISC: Record<string, string> = { '%': 'PERCENT', PERCENT: 'PERCENT', P: 'PERCENT' };
   await upsertAll(

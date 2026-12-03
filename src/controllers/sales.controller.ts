@@ -34,15 +34,16 @@ const baseInvoices = crud(M.SalesInvoice, {
       });
     }
     if (body.items || !existing) {
-      const prevStatus = new Map((existing?.items || []).map((l: any) => [String(l._id), l]));
-      const lines = B.computeSalesLines(await B.hydrateItems(body.items || []));
-      body.items = lines.map((l: any) => {
-        const prev = l._id && prevStatus.get(String(l._id));
-        return { ...l, status: l.status || prev?.status || 'P' };
+      const prevStatus = new Map((existing?.items || []).map((l) => [String(l._id), l]));
+      const lines = B.computeSalesLines(await B.hydrateItems((body.items as Record<string, unknown>[]) || []));
+      body.items = lines.map((l) => {
+        const lineObj = l as Record<string, unknown>;
+        const prev = lineObj._id ? prevStatus.get(String(lineObj._id)) : undefined;
+        return { ...l, status: (lineObj.status as string | undefined) || prev?.status || 'P' };
       });
     }
     const merged = { ...(existing ? existing.toObject() : {}), ...body };
-    Object.assign(body, B.computeTotals(merged.items || [], merged));
+    Object.assign(body, B.computeTotals((merged.items as { netPrice: number }[]) || [], merged));
     if (!existing) {
       body.invoiceNo = await B.nextSalesInvoiceNo();
       body.dueAmount = body.payableAmount;
@@ -52,18 +53,20 @@ const baseInvoices = crud(M.SalesInvoice, {
   },
   afterSave: async (doc, _ctx, before) => {
     await sync(doc);
-    if (before && before.customer !== doc.customer) await B.recalcCustomerBalance(before.customer);
+    if (before && before.customer !== doc.customer) {
+      await B.recalcCustomerBalance(before.customer as number | undefined);
+    }
   },
 });
 
 // Optional payment taken at billing time: { ..., payment: { amount, mode, txnNo } }
 async function createInvoiceWithPayment(ctx: ApiContext) {
-  const payment = ctx.body?.payment;
+  const payment = ctx.body?.payment as { amount?: number; mode?: string; txnNo?: string } | undefined;
   const cleanBody = { ...ctx.body };
   delete cleanBody.payment;
 
   const res = await baseInvoices.create({ ...ctx, body: cleanBody });
-  let inv: any = await res.json();
+  let inv = (await res.json()) as { _id?: number } | null;
 
   if (payment && Number(payment.amount) > 0 && inv?._id) {
     const plain = await M.SalesInvoice.findById(inv._id); // unpopulated
@@ -119,8 +122,8 @@ export const invoices = {
   },
   // PATCH /sales-invoices/:id/items/:lineId/status  { status: "P"|"F"|"RD"|"D"|"N", deliveryAddress? }
   updateLineStatus: async (ctx: ApiContext) => {
-    const { status, deliveryAddress } = ctx.body || {};
-    if (!M.LINE_STATUS[status]) throw bad(`status must be one of ${Object.keys(M.LINE_STATUS).join(', ')}`);
+    const { status, deliveryAddress } = (ctx.body || {}) as { status?: string; deliveryAddress?: string };
+    if (!status || !M.LINE_STATUS[status]) throw bad(`status must be one of ${Object.keys(M.LINE_STATUS).join(', ')}`);
     const inv = await M.SalesInvoice.findById(Number(ctx.params.id));
     if (!inv) throw notFound('Invoice');
     const line = inv.items.id(ctx.params.lineId);
@@ -203,7 +206,7 @@ export const returns = {
     if (!inv) throw bad('invoice is required');
     if (inv.isCancel) throw bad('Invoice is cancelled');
     if (!Array.isArray(items) || !items.length) throw bad('items are required');
-    const out = items.map((r: any) => {
+    const out = (items as { line: string; returnQuantity: number }[]).map((r) => {
       const line = inv.items.id(r.line);
       if (!line) throw bad(`Line ${r.line} not on invoice`);
       const q = Number(r.returnQuantity) || 0;
@@ -277,9 +280,9 @@ const baseQuotations = crud(M.SalesQuotation, {
       }).save();
       body.referredBy = r._id;
     }
-    if (body.items || !existing) body.items = B.computeSalesLines(await B.hydrateItems(body.items || []));
+    if (body.items || !existing) body.items = B.computeSalesLines(await B.hydrateItems((body.items as Record<string, unknown>[]) || []));
     const merged = { ...(existing ? existing.toObject() : {}), ...body };
-    Object.assign(body, B.computeTotals(merged.items || [], merged));
+    Object.assign(body, B.computeTotals((merged.items as { netPrice: number }[]) || [], merged));
     body.dueAmount = body.payableAmount;
     if (!body.dueDate && !existing) body.dueDate = new Date(Date.now() + 7 * 86400000);
     return body;
@@ -311,7 +314,12 @@ export const quotations = {
       quotation: q._id,
       quotationAddedBy: q.addedBy,
       staff: ctx.body?.staff ?? q.staff,
-      items: q.items.map(({ _id, status, ...l }: any) => l),
+      items: q.items.map((line) => {
+        const { _id, status, ...l } = line as unknown as Record<string, unknown>;
+        void _id;
+        void status;
+        return l;
+      }),
       payment: ctx.body?.payment,
     };
 
