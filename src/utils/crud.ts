@@ -1,0 +1,164 @@
+import { NextResponse } from 'next/server';
+import type { HydratedDocument, Model, PopulateOptions } from 'mongoose';
+import { notFound, escapeRx, dateRange } from './http';
+import { withApi, type ApiContext, type RouteOptions } from './route';
+
+export interface CrudOptions<T = any> {
+  search?: string[];
+  filters?: string[];
+  dateField?: string;
+  populate?: PopulateOptions | PopulateOptions[];
+  sort?: Record<string, 1 | -1>;
+  prepare?: (
+    body: Record<string, any>,
+    ctx: ApiContext,
+    existingDoc?: HydratedDocument<T>
+  ) => Promise<Record<string, any>> | Record<string, any>;
+  afterSave?: (
+    doc: HydratedDocument<T>,
+    ctx: ApiContext,
+    before?: Record<string, any>
+  ) => Promise<void> | void;
+}
+
+export interface CrudController<T = any> {
+  list: (ctx: ApiContext) => Promise<Record<string, any>>;
+  get: (ctx: ApiContext) => Promise<HydratedDocument<T>>;
+  create: (ctx: ApiContext) => Promise<NextResponse>;
+  update: (ctx: ApiContext) => Promise<HydratedDocument<T>>;
+  remove: (ctx: ApiContext) => Promise<{ message: string; id: unknown }>;
+  restore: (ctx: ApiContext) => Promise<HydratedDocument<T>>;
+  buildQuery: (q: Record<string, string>) => Record<string, any>;
+  load: (id: string | number) => Promise<HydratedDocument<T>>;
+}
+
+/**
+ * Builds list/get/create/update/remove/restore handlers for a Mongoose model.
+ */
+export function crud<T = any>(TargetModel: Model<T>, opts: CrudOptions<T> = {}): CrudController<T> {
+  const { search = [], filters = [], dateField, populate, sort = { _id: -1 }, prepare, afterSave } = opts;
+
+  const buildQuery = (q: Record<string, string>) => {
+    const query: Record<string, any> = q.includeDeleted === 'true' ? {} : { isDeleted: { $ne: true } };
+    for (const f of filters) {
+      if (q[f] === undefined || q[f] === '') continue;
+      const v = q[f];
+      query[f] = v === 'true' ? true : v === 'false' ? false : /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+    }
+    if (q.search && search.length) {
+      const rx = new RegExp(escapeRx(q.search), 'i');
+      query.$or = search.map((f) => ({ [f]: rx }));
+      if (/^\d+$/.test(q.search)) query.$or.push({ _id: Number(q.search) });
+    }
+    if (dateField) {
+      const r = dateRange(q.from, q.to);
+      if (r) query[dateField] = r;
+    }
+    return query;
+  };
+
+  const list = async (ctx: ApiContext) => {
+    const q = ctx.query;
+    const page = Math.max(Number(q.page) || 1, 1);
+    const limit = Math.min(Math.max(Number(q.limit) || 20, 1), 1000);
+    let sortSpec: Record<string, 1 | -1> = sort;
+    if (q.sort) {
+      sortSpec = {};
+      String(q.sort)
+        .split(',')
+        .forEach((f) => {
+          sortSpec[f.replace(/^-/, '')] = f.startsWith('-') ? -1 : 1;
+        });
+    }
+    const query = buildQuery(q);
+    let cursor = TargetModel.find(query).sort(sortSpec).skip((page - 1) * limit).limit(limit);
+    if (q.fields) cursor = cursor.select(String(q.fields).split(',').join(' '));
+    if (populate && q.populate === '1') cursor = cursor.populate(populate);
+    const [data, total] = await Promise.all([
+      cursor.lean({ virtuals: true }) as Promise<Record<string, any>[]>,
+      TargetModel.countDocuments(query),
+    ]);
+    data.forEach((d) => (d.id = d._id));
+    return { total, page, limit, pages: Math.ceil(total / limit), data };
+  };
+
+  const load = async (id: string | number): Promise<HydratedDocument<T>> => {
+    let q = TargetModel.findById(Number(id));
+    if (populate) q = q.populate(populate);
+    const doc = await q;
+    if (!doc) throw notFound(TargetModel.modelName);
+    return doc as HydratedDocument<T>;
+  };
+
+  const get = async (ctx: ApiContext) => load(ctx.params.id);
+
+  const create = async (ctx: ApiContext) => {
+    let body = { ...ctx.body };
+    delete body._id;
+    delete body.id;
+    if (prepare) body = await prepare(body, ctx);
+    const doc = new TargetModel({ ...body, addedBy: ctx.user?._id });
+    await doc.save();
+    if (afterSave) await afterSave(doc as HydratedDocument<T>, ctx);
+    const out = afterSave ? await load((doc as any)._id) : doc;
+    return NextResponse.json(out, { status: 201 });
+  };
+
+  const update = async (ctx: ApiContext) => {
+    const doc = await TargetModel.findById(Number(ctx.params.id));
+    if (!doc) throw notFound(TargetModel.modelName);
+    const before = doc.toObject() as Record<string, any>;
+    let body = { ...ctx.body };
+    ['_id', 'id', 'addedBy', 'createdAt', 'updatedAt'].forEach((k) => delete body[k]);
+    if (prepare) body = await prepare(body, ctx, doc as HydratedDocument<T>);
+    doc.set(body);
+    await doc.save();
+    if (afterSave) await afterSave(doc as HydratedDocument<T>, ctx, before);
+    return afterSave ? await load((doc as any)._id) : (doc as HydratedDocument<T>);
+  };
+
+  // Soft delete, like the portal (is_deleted flag). ?hard=true removes it permanently.
+  const remove = async (ctx: ApiContext) => {
+    const doc = await TargetModel.findById(Number(ctx.params.id));
+    if (!doc) throw notFound(TargetModel.modelName);
+    const before = doc.toObject() as Record<string, any>;
+    if (ctx.query.hard === 'true') await doc.deleteOne();
+    else {
+      (doc as any).isDeleted = true;
+      await doc.save();
+    }
+    if (afterSave) await afterSave(doc as HydratedDocument<T>, ctx, before);
+    return { message: `${TargetModel.modelName} deleted`, id: (doc as any)._id };
+  };
+
+  const restore = async (ctx: ApiContext) => {
+    const doc = await TargetModel.findByIdAndUpdate(Number(ctx.params.id), { isDeleted: false }, { new: true });
+    if (!doc) throw notFound(TargetModel.modelName);
+    if (afterSave) await afterSave(doc as HydratedDocument<T>, ctx);
+    return doc as HydratedDocument<T>;
+  };
+
+  return { list, get, create, update, remove, restore, buildQuery, load };
+}
+
+export function crudCollectionHandlers(c: CrudController, opts: RouteOptions = {}) {
+  return {
+    GET: withApi(c.list, opts),
+    POST: withApi(c.create, opts),
+  };
+}
+
+export function crudItemHandlers(c: CrudController, opts: RouteOptions = {}) {
+  return {
+    GET: withApi<{ id: string }>(c.get, opts),
+    PUT: withApi<{ id: string }>(c.update, opts),
+    PATCH: withApi<{ id: string }>(c.update, opts),
+    DELETE: withApi<{ id: string }>(c.remove, opts),
+  };
+}
+
+export function crudRestoreHandler(c: CrudController, opts: RouteOptions = {}) {
+  return {
+    POST: withApi<{ id: string }>(c.restore, opts),
+  };
+}
