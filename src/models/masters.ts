@@ -1,11 +1,11 @@
 import mongoose, { Model, Schema, SchemaDefinition } from 'mongoose';
 import { base, BaseFields } from './plugins';
 
-function simple<T>(name: string, collection: string, fields: SchemaDefinition): Model<T & BaseFields> {
-  if (mongoose.models[name]) return mongoose.models[name] as Model<T & BaseFields>;
-  const s = new Schema(fields);
+function simple<T extends BaseFields>(name: string, collection: string, fields: SchemaDefinition<T>): Model<T> {
+  if (mongoose.models[name]) return mongoose.models[name] as Model<T>;
+  const s = new Schema<T>(fields);
   base(s);
-  return mongoose.model<T & BaseFields>(name, s, collection);
+  return mongoose.model<T>(name, s, collection);
 }
 
 export interface IItemCategory extends BaseFields {

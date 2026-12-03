@@ -6,7 +6,8 @@ export async function GET() {
   try {
     await connectDB();
     return NextResponse.json({ ok: true, db: mongoose.connection.readyState === 1 });
-  } catch (err: any) {
-    return NextResponse.json({ ok: false, db: false, message: err?.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    return NextResponse.json({ ok: false, db: false, message }, { status: 500 });
   }
 }

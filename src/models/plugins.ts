@@ -16,7 +16,7 @@ export const Counter: Model<CounterDoc> =
   (mongoose.models.Counter as Model<CounterDoc>) ||
   mongoose.model<CounterDoc>('Counter', counterSchema, 'counters');
 
-export async function nextSeq(name: string, TargetModel?: Model<any>): Promise<number> {
+export async function nextSeq<T>(name: string, TargetModel?: Model<T>): Promise<number> {
   let c = await Counter.findOneAndUpdate({ _id: name }, { $inc: { seq: 1 } }, { new: true });
   if (!c) {
     const last = TargetModel
@@ -42,7 +42,7 @@ export interface BaseFields {
 }
 
 // Shared fields and behavior for every entity.
-export function base(schema: Schema, { counter }: { counter?: string } = {}): void {
+export function base(schema: Schema<never, never, never>, { counter }: { counter?: string } = {}): void {
   schema.add({
     _id: Number,
     addedBy: { type: Number, ref: 'User' },
@@ -52,16 +52,17 @@ export function base(schema: Schema, { counter }: { counter?: string } = {}): vo
   schema.set('versionKey', false);
   schema.set('toJSON', {
     virtuals: true,
-    transform: (_doc, ret: Record<string, any>) => {
+    transform: (_doc, ret: Record<string, unknown>) => {
       ret.id = ret._id;
       delete ret.passwordHash;
       return ret;
     },
   });
-  schema.pre('save', async function (this: mongoose.Document & { _id?: number }) {
-    if (this.isNew && (this._id === undefined || this._id === null)) {
-      const ctor = this.constructor as Model<any>;
-      this._id = await nextSeq(counter || ctor.collection.name, ctor);
+  schema.pre('save', async function () {
+    const doc = this as unknown as { isNew: boolean; _id?: number; constructor: Model<unknown> };
+    if (doc.isNew && (doc._id === undefined || doc._id === null)) {
+      const ctor = doc.constructor;
+      doc._id = await nextSeq(counter || ctor.collection.name, ctor);
     }
   });
 }

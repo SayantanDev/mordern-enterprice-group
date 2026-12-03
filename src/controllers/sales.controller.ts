@@ -42,7 +42,7 @@ const baseInvoices = crud(M.SalesInvoice, {
       });
     }
     const merged = { ...(existing ? existing.toObject() : {}), ...body };
-    Object.assign(body, B.computeTotals(merged.items, merged));
+    Object.assign(body, B.computeTotals(merged.items || [], merged));
     if (!existing) {
       body.invoiceNo = await B.nextSalesInvoiceNo();
       body.dueAmount = body.payableAmount;
@@ -279,7 +279,7 @@ const baseQuotations = crud(M.SalesQuotation, {
     }
     if (body.items || !existing) body.items = B.computeSalesLines(await B.hydrateItems(body.items || []));
     const merged = { ...(existing ? existing.toObject() : {}), ...body };
-    Object.assign(body, B.computeTotals(merged.items, merged));
+    Object.assign(body, B.computeTotals(merged.items || [], merged));
     body.dueAmount = body.payableAmount;
     if (!body.dueDate && !existing) body.dueDate = new Date(Date.now() + 7 * 86400000);
     return body;

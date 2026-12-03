@@ -49,7 +49,7 @@ export function parseQuery(req: NextRequest): Record<string, string> {
   return query;
 }
 
-export async function parseBody(req: NextRequest): Promise<Record<string, any>> {
+export async function parseBody(req: NextRequest): Promise<Record<string, unknown>> {
   if (req.method === 'GET' || req.method === 'HEAD') return {};
   try {
     const text = await req.text();
@@ -61,7 +61,7 @@ export async function parseBody(req: NextRequest): Promise<Record<string, any>> 
 }
 
 export function errorResponse(err: unknown): NextResponse {
-  const e = err as Record<string, any>;
+  const e = err as { status?: number; message?: string; name?: string; errors?: Record<string, { message: string }>; path?: string; value?: unknown; code?: number; keyValue?: unknown; details?: unknown };
   let status = typeof e?.status === 'number' ? e.status : 500;
   let message = e?.message || 'Internal server error';
 

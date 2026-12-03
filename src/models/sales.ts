@@ -70,7 +70,7 @@ const customerSnapshot = {
   customer: { type: Number, ref: 'Customer', index: true },
   customerName: String,
   customerMobile: String,
-  customerType: { type: String, enum: ['CASH', 'CREDIT'], default: 'CASH' },
+  customerType: { type: String, enum: ['CASH', 'CREDIT'] as const, default: 'CASH' as const },
   address: String,
   gstNo: String,
 };
