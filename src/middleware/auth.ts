@@ -15,6 +15,27 @@ export const sign = (user: { _id: number; role: string }): string =>
 export async function authenticate(req: NextRequest): Promise<UserDocument> {
   const h = req.headers.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+
+  // In development mode, allow testing APIs in Postman without a login token.
+  // Production (NODE_ENV !== 'development') always requires a valid Bearer JWT.
+  if (!token && process.env.NODE_ENV === 'development') {
+    const devAdmin =
+      (await User.findOne({ role: 'ADMIN', isDeleted: { $ne: true }, isActive: true })) ||
+      (await User.findOne({ isDeleted: { $ne: true }, isActive: true }));
+    if (devAdmin) return devAdmin;
+
+    return {
+      _id: 1,
+      username: 'admin',
+      fullName: 'ADMIN',
+      role: 'ADMIN',
+      permissionType: 'ALL',
+      isActive: true,
+      isDeleted: false,
+      can: () => true,
+    } as unknown as UserDocument;
+  }
+
   if (!token) throw new HttpError(401, 'Login required');
 
   try {
