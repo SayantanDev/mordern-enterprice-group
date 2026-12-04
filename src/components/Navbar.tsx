@@ -89,10 +89,11 @@ const NAV_MENUS: NavMenu[] = [
     items: [
       { label: "Collection by Employee", href: "/section/reports/collection-by-employee" },
       { label: "Profit & Loss", href: "/section/reports/profit-loss" },
+      { label: "Item Stock", href: "/section/reports/item-stock" },
       { label: "Expense Report", href: "/section/reports/expense" },
       { label: "Item Status Report", href: "/section/reports/item-status-report" },
       { label: "Item-wise Sales", href: "/section/reports/itemwise-sales" },
-        { label: "Referred By Report", href: "/section/reports/referred-by-report" },
+      { label: "Referred By Report", href: "/section/reports/referred-by-report" },
     ],
   },
   {

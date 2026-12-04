@@ -1,31 +1,158 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import DonutChart from "@/components/DonutChart";
-import {
-  DEMO_DASHBOARD_DATA,
-  type DashboardDemoData,
-} from "@/data/dashboardDemo";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface ProfitLossApiRow {
+  particular: string;
+  profit: number;
+  loss: number;
+}
+
+interface DashboardApiResponse {
+  sales?: { amount: number; count: number };
+  collection?: { amount: number; count: number };
+  expenses?: { amount: number; count: number };
+  purchases?: { amount: number; count: number };
+  outstanding?: { amount: number; invoices: number };
+  topItems?: { itemName: string; count: number }[];
+  lowStock?: { item: number; itemName: string; stock: number }[];
+}
+
+interface ProfitLossApiResponse {
+  rows?: ProfitLossApiRow[];
+  totalProfit?: number;
+}
+
+function getMonthRange(offsetFromCurrent: number) {
+  const now = new Date();
+  const target = new Date(now.getFullYear(), now.getMonth() + offsetFromCurrent, 1);
+  const year = target.getFullYear();
+  const month = target.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+
+  const mm = String(month + 1).padStart(2, "0");
+  const from = `${year}-${mm}-01`;
+  const to = `${year}-${mm}-${String(lastDay).padStart(2, "0")}`;
+  const label = target.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return { from, to, label };
+}
 
 export default function DashboardPage() {
-  const [data, setData] = useState<DashboardDemoData>(DEMO_DASHBOARD_DATA);
-  // Default index 1 => "December, 2026"
-  const [monthIndex, setMonthIndex] = useState(1);
+  const [monthOffset, setMonthOffset] = useState(0);
+  const [monthLabel, setMonthLabel] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [plRows, setPlRows] = useState<
+    { key: string; label: string; amount: number; percentage: number; color: string }[]
+  >([
+    { key: "Sale", label: "Sale", amount: 0, percentage: 0, color: "#6d3bd6" },
+    { key: "Sales Return", label: "Sales Return", amount: 0, percentage: 0, color: "#94a3b8" },
+    { key: "Purchase", label: "Purchase", amount: 0, percentage: 0, color: "#94a3b8" },
+    { key: "Purchase Return", label: "Purchase Return", amount: 0, percentage: 0, color: "#94a3b8" },
+    { key: "Expense", label: "Expense", amount: 0, percentage: 0, color: "#6d3bd6" },
+  ]);
+  const [topProducts, setTopProducts] = useState<{ id: string; name: string; sale: number }[]>([]);
+  const [lowStockItems, setLowStockItems] = useState<{ id: string; name: string; stock: number }[]>([]);
+  const [saleVolume, setSaleVolume] = useState({
+    sale: 0,
+    salePercent: 0,
+    due: 0,
+    duePercent: 0,
+  });
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const thisMonth = getMonthRange(0);
+      const selectedMonth = getMonthRange(monthOffset);
+      setMonthLabel(selectedMonth.label);
+      const headers = getClientAuthHeaders();
+
+      const [dashRes, plRes, volRes] = await Promise.all([
+        fetch(`/api/reports/dashboard?from=${thisMonth.from}&to=${thisMonth.to}`, { headers }),
+        fetch(`/api/reports/profit-loss?from=${thisMonth.from}&to=${thisMonth.to}`, { headers }),
+        monthOffset === 0
+          ? Promise.resolve(null)
+          : fetch(`/api/reports/dashboard?from=${selectedMonth.from}&to=${selectedMonth.to}`, { headers }),
+      ]);
+
+      const dashJson = (await dashRes.json()) as DashboardApiResponse & { error?: string };
+      if (!dashRes.ok) throw new Error(dashJson.error || "Failed to load dashboard");
+
+      const plJson = (await plRes.json()) as ProfitLossApiResponse & { error?: string };
+      if (!plRes.ok) throw new Error(plJson.error || "Failed to load profit & loss");
+
+      const volJson = volRes
+        ? ((await volRes.json()) as DashboardApiResponse)
+        : dashJson;
+
+      // Map Profit & Loss rows with percentages
+      const rawPl = plJson.rows || [];
+      const plAmounts = rawPl.map((r) => ({
+        label: r.particular,
+        amount: Number(r.profit || r.loss || 0),
+      }));
+      const plTotal = plAmounts.reduce((sum, r) => sum + r.amount, 0);
+      setPlRows(
+        plAmounts.map((r) => ({
+          key: r.label,
+          label: r.label,
+          amount: r.amount,
+          percentage: plTotal > 0 ? Math.round((r.amount / plTotal) * 100) : 0,
+          color: r.label === "Sale" || r.label === "Expense" ? "#6d3bd6" : "#94a3b8",
+        }))
+      );
+
+      // Map Top Sale Products
+      setTopProducts(
+        (dashJson.topItems || []).map((item, idx) => ({
+          id: `${idx}-${item.itemName}`,
+          name: item.itemName || "-",
+          sale: Number(item.count || 0),
+        }))
+      );
+
+      // Map Low Stock Items
+      setLowStockItems(
+        (dashJson.lowStock || []).map((item) => ({
+          id: String(item.item),
+          name: item.itemName || "-",
+          stock: Number(item.stock || 0),
+        }))
+      );
+
+      // Map Sale Volume for selected month
+      const saleAmt = Number(volJson.sales?.amount || 0);
+      const dueAmt = Number(volJson.outstanding?.amount || 0);
+      const volTotal = saleAmt + dueAmt;
+      const salePct = volTotal > 0 ? Math.round((saleAmt / volTotal) * 100) : 0;
+      const duePct = volTotal > 0 ? 100 - salePct : 0;
+      setSaleVolume({
+        sale: saleAmt,
+        salePercent: salePct,
+        due: dueAmt,
+        duePercent: duePct,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load dashboard");
+    } finally {
+      setLoading(false);
+    }
+  }, [monthOffset]);
 
   useEffect(() => {
-    // TODO: Replace demo data with backend API call when ready:
-    // const token = localStorage.getItem("meg_demo_token");
-    // fetch("/api/reports/dashboard", {
-    //   headers: { Authorization: `Bearer ${token}` },
-    // })
-    //   .then((res) => res.json())
-    //   .then((apiData) => setData(apiData));
-    setData(DEMO_DASHBOARD_DATA);
-  }, []);
+    loadDashboard();
+  }, [loadDashboard]);
 
-  const currentMonth = data.saleVolumeMonths[monthIndex] ?? data.saleVolumeMonths[0];
-
-  const profitLossSegments = data.profitAndLoss.rows
+  const profitLossSegments = plRows
     .filter((row) => row.amount > 0)
     .map((row) => ({
       label: row.label,
@@ -34,19 +161,30 @@ export default function DashboardPage() {
     }));
 
   const saleVolumeSegments = [
-    { label: "Sale", value: currentMonth.salePercent, color: "#6d3bd6" },
-    { label: "Due", value: currentMonth.duePercent, color: "#0088fe" },
+    { label: "Sale", value: saleVolume.salePercent, color: "#6d3bd6" },
+    { label: "Due", value: saleVolume.duePercent, color: "#0088fe" },
   ];
 
   return (
     <div className="px-4 py-6 sm:px-6 lg:px-8">
+      {error && (
+        <div className="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
       {/* Top Row: Profit & Loss (6 cols) + Top Sale Products (3 cols) + Low Stock Items (3 cols) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Profit & Loss - This Month */}
         <section className="rounded-md border border-slate-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
-          <h2 className="mb-6 text-[14px] font-bold text-slate-900">
-            {data.profitAndLoss.title}
-          </h2>
+          <div className="mb-6 flex items-center justify-between">
+            <h2 className="text-[14px] font-bold text-slate-900">
+              Profit &amp; Loss - This Month
+            </h2>
+            {loading && (
+              <span className="text-[11px] text-slate-400">Loading...</span>
+            )}
+          </div>
 
           <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex shrink-0 items-center justify-center sm:pl-4">
@@ -54,7 +192,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="w-full max-w-[270px] flex-1 space-y-4">
-              {data.profitAndLoss.rows.map((row) => (
+              {plRows.map((row) => (
                 <div key={row.key}>
                   <div className="mb-1.5 flex items-center justify-between text-[12px]">
                     <span className="text-slate-500">{row.label}</span>
@@ -99,19 +237,27 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="text-[12px] text-slate-700">
-                {data.topSaleProducts.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="odd:bg-slate-50/90 even:bg-white"
-                  >
-                    <td className="py-2.5 pr-3 pl-2 font-medium text-slate-700">
-                      {item.name}
-                    </td>
-                    <td className="py-2.5 pr-2 text-right font-medium text-slate-800">
-                      {item.sale}
+                {topProducts.length === 0 ? (
+                  <tr>
+                    <td colSpan={2} className="py-6 text-center text-xs text-slate-400">
+                      {loading ? "Loading..." : "No sales data"}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  topProducts.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="odd:bg-slate-50/90 even:bg-white"
+                    >
+                      <td className="py-2.5 pr-3 pl-2 font-medium text-slate-700">
+                        {item.name}
+                      </td>
+                      <td className="py-2.5 pr-2 text-right font-medium text-slate-800">
+                        {item.sale}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -136,19 +282,27 @@ export default function DashboardPage() {
                 </tr>
               </thead>
               <tbody className="text-[12px] text-slate-700">
-                {data.lowStockItems.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="odd:bg-slate-50/90 even:bg-white"
-                  >
-                    <td className="py-2.5 pr-3 pl-2 font-medium text-slate-700">
-                      {item.name}
-                    </td>
-                    <td className="py-2.5 pr-2 text-right font-medium text-slate-800">
-                      {item.stock}
+                {lowStockItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={2} className="py-6 text-center text-xs text-slate-400">
+                      {loading ? "Loading..." : "No low stock items"}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  lowStockItems.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="odd:bg-slate-50/90 even:bg-white"
+                    >
+                      <td className="py-2.5 pr-3 pl-2 font-medium text-slate-700">
+                        {item.name}
+                      </td>
+                      <td className="py-2.5 pr-2 text-right font-medium text-slate-800">
+                        {item.stock}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -160,16 +314,15 @@ export default function DashboardPage() {
         <section className="rounded-md border border-slate-200/90 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:col-span-6">
           <div className="mb-6 flex items-center justify-between">
             <h2 className="text-[14px] font-bold text-slate-900">
-              Sale Volume - {currentMonth.monthLabel}
+              Sale Volume{monthLabel ? ` - ${monthLabel}` : ""}
             </h2>
 
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setMonthIndex((prev) => Math.max(0, prev - 1))}
-                disabled={monthIndex === 0}
+                onClick={() => setMonthOffset((prev) => prev - 1)}
                 aria-label="Previous month"
-                className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
               >
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
@@ -177,12 +330,8 @@ export default function DashboardPage() {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  setMonthIndex((prev) =>
-                    Math.min(data.saleVolumeMonths.length - 1, prev + 1)
-                  )
-                }
-                disabled={monthIndex === data.saleVolumeMonths.length - 1}
+                onClick={() => setMonthOffset((prev) => Math.min(0, prev + 1))}
+                disabled={monthOffset >= 0}
                 aria-label="Next month"
                 className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -203,16 +352,16 @@ export default function DashboardPage() {
                 <div className="mb-1.5 flex items-center justify-between text-[12px]">
                   <span className="text-slate-500">Sale</span>
                   <span className="font-semibold text-slate-800">
-                    {currentMonth.sale.toFixed(2)}{" "}
+                    {saleVolume.sale.toFixed(2)}{" "}
                     <span className="font-normal text-slate-500">
-                      ({currentMonth.salePercent}%)
+                      ({saleVolume.salePercent}%)
                     </span>
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-slate-200/80">
                   <div
                     className="h-full rounded-sm bg-[#6d3bd6] transition-all duration-500"
-                    style={{ width: `${currentMonth.salePercent}%` }}
+                    style={{ width: `${saleVolume.salePercent}%` }}
                   />
                 </div>
               </div>
@@ -221,16 +370,16 @@ export default function DashboardPage() {
                 <div className="mb-1.5 flex items-center justify-between text-[12px]">
                   <span className="text-slate-500">Due</span>
                   <span className="font-semibold text-slate-800">
-                    {currentMonth.due.toFixed(2)}{" "}
+                    {saleVolume.due.toFixed(2)}{" "}
                     <span className="font-normal text-slate-500">
-                      ({currentMonth.duePercent}%)
+                      ({saleVolume.duePercent}%)
                     </span>
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-sm bg-slate-200/80">
                   <div
                     className="h-full rounded-sm bg-[#0088fe] transition-all duration-500"
-                    style={{ width: `${currentMonth.duePercent}%` }}
+                    style={{ width: `${saleVolume.duePercent}%` }}
                   />
                 </div>
               </div>

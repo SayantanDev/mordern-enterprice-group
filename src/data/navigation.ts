@@ -158,9 +158,14 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
           apiEndpoint: "/api/reports/expense",
         },
         {
+          label: "Item Stock",
+          href: "/section/reports/item-stock",
+          apiEndpoint: "/api/reports/item-stock",
+        },
+        {
           label: "Item Status Report",
           href: "/section/reports/item-status-report",
-          apiEndpoint: "/api/reports/tem-status-report",
+          apiEndpoint: "/api/reports/item-status",
         },
         {
           label: "Item-wise Sales",
@@ -170,7 +175,7 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
         {
           label: "Referred By Report",
           href: "/section/reports/referred-by-report",
-          apiEndpoint: "/api/reports/item-stock",
+          apiEndpoint: "/api/reports/referred-by",
         },
       ],
     },
