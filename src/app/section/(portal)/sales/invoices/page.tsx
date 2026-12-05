@@ -2,6 +2,22 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import type { SalesInvoiceRow } from "@/data/salesDemo";
+import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
+import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
+import PayNowModal, { type PayNowModalTarget } from "@/components/PayNowModal";
+import AssignStaffModal from "@/components/AssignStaffModal";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface ApiSalesLine {
+  _id: string;
+  itemName?: string;
+  description?: string;
+  cuttingSize?: string;
+  quantity?: number;
+  status?: string;
+  deliveryAddress?: string;
+  statusUpdatedAt?: string;
+}
 
 interface ApiSalesInvoice {
   _id: number | string;
@@ -11,7 +27,9 @@ interface ApiSalesInvoice {
   customerName?: string;
   customerMobile?: string;
   customerType?: "CASH" | "CREDIT";
-  customer?: { name?: string; mobile?: string; type?: "CASH" | "CREDIT" } | number;
+  customer?:
+    | { name?: string; mobile?: string; type?: "CASH" | "CREDIT" }
+    | number;
   deliveryDate?: string;
   grandTotal?: number;
   payableAmount?: number;
@@ -19,6 +37,36 @@ interface ApiSalesInvoice {
   isDelivered?: boolean;
   staff?: { name?: string } | number;
   addedBy?: { fullName?: string; username?: string } | number;
+  items?: ApiSalesLine[];
+}
+
+const LINE_STATUS_OPTIONS = [
+  { value: "P", label: "PENDING" },
+  { value: "F", label: "IN FACTORY" },
+  { value: "RD", label: "READY TO DELIVER" },
+  { value: "D", label: "DELIVERED" },
+  { value: "N", label: "NOT IN STOCK" },
+];
+
+interface StatusModalLine {
+  lineId: string;
+  checked: boolean;
+  itemName: string;
+  description: string;
+  cuttingSize: string;
+  quantity: number;
+  status: string;
+  deliveryAddress: string;
+  modifiedBy: string;
+  modifiedAt: string;
+}
+
+interface StatusModalState {
+  invoiceId: string;
+  invoiceNo: string;
+  customerName: string;
+  salesDate: string;
+  lines: StatusModalLine[];
 }
 
 function formatTxnDate(iso?: string): string {
@@ -46,14 +94,19 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
     invoiceStatus = "PARTIAL PAID";
   }
 
-  const custObj = typeof doc.customer === "object" && doc.customer ? doc.customer : undefined;
-  const staffObj = typeof doc.staff === "object" && doc.staff ? doc.staff : undefined;
-  const addedByObj = typeof doc.addedBy === "object" && doc.addedBy ? doc.addedBy : undefined;
+  const custObj =
+    typeof doc.customer === "object" && doc.customer ? doc.customer : undefined;
+  const staffObj =
+    typeof doc.staff === "object" && doc.staff ? doc.staff : undefined;
+  const addedByObj =
+    typeof doc.addedBy === "object" && doc.addedBy ? doc.addedBy : undefined;
 
   const staffPrimary =
     addedByObj?.fullName || addedByObj?.username || staffObj?.name || "ADMIN";
   const staffSecondary =
-    staffObj?.name && staffObj.name !== staffPrimary ? staffObj.name : undefined;
+    staffObj?.name && staffObj.name !== staffPrimary
+      ? staffObj.name
+      : undefined;
 
   return {
     id: String(doc._id ?? doc.id ?? ""),
@@ -75,7 +128,9 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
 
 function getAuthHeaders(): HeadersInit {
   const token =
-    typeof window !== "undefined" ? localStorage.getItem("meg_demo_token") : null;
+    typeof window !== "undefined"
+      ? localStorage.getItem("meg_demo_token")
+      : null;
   if (token && token !== "demo-jwt-token") {
     return { Authorization: `Bearer ${token}` };
   }
@@ -83,7 +138,9 @@ function getAuthHeaders(): HeadersInit {
 }
 
 export default function SalesInvoicesPage() {
-  const [searchField, setSearchField] = useState<"invoiceNo" | "customer" | "staff">("invoiceNo");
+  const [searchField, setSearchField] = useState<
+    "invoiceNo" | "customer" | "staff"
+  >("invoiceNo");
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -98,6 +155,32 @@ export default function SalesInvoicesPage() {
   const [error, setError] = useState<string | null>(null);
   const [openPrintId, setOpenPrintId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [statusModal, setStatusModal] = useState<StatusModalState | null>(null);
+  const [statusModalLoading, setStatusModalLoading] = useState(false);
+  const [statusSubmitting, setStatusSubmitting] = useState(false);
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [editInvoiceId, setEditInvoiceId] = useState<string | null>(null);
+  const [billInvoiceId, setBillInvoiceId] = useState<string | null>(null);
+  const [billStaffMode, setBillStaffMode] = useState(false);
+  const [assignStaffInvoiceId, setAssignStaffInvoiceId] = useState<string | null>(null);
+  const [payModalTarget, setPayModalTarget] = useState<PayNowModalTarget | null>(null);
+  console.log("status model is ", statusModal);
+
+  useEffect(() => {
+    if (!statusModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setStatusModal(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [statusModal]);
 
   function showToast(message: string) {
     setToast(message);
@@ -139,7 +222,9 @@ export default function SalesInvoicesPage() {
         };
 
         if (!res.ok) {
-          throw new Error(json.error || json.message || "Failed to load sales invoices");
+          throw new Error(
+            json.error || json.message || "Failed to load sales invoices",
+          );
         }
 
         const rows = (json.data || []).map(mapApiInvoiceToRow);
@@ -147,12 +232,14 @@ export default function SalesInvoicesPage() {
         setTotal(Number(json.total ?? rows.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load sales invoices");
+        setError(
+          err instanceof Error ? err.message : "Failed to load sales invoices",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
@@ -181,24 +268,154 @@ export default function SalesInvoicesPage() {
     }
   }
 
-  async function handleToggleStatus(id: string) {
+  async function openChangeStatusModal(inv: SalesInvoiceRow) {
+    setStatusModalLoading(true);
+    setBulkStatus("");
+    setStatusModal({
+      invoiceId: inv.id,
+      invoiceNo: inv.invoiceNo,
+      customerName: inv.customerName,
+      salesDate: inv.txnDate.split(" ")[0] || "",
+      lines: [],
+    });
+
     try {
-      const res = await fetch(`/api/sales-invoices/${id}/deliver`, {
-        method: "POST",
+      const res = await fetch(`/api/sales-invoices/${inv.id}`, {
         headers: getAuthHeaders(),
       });
+      const json = (await res.json()) as ApiSalesInvoice & { error?: string };
       if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || "Failed to update delivery status");
+        throw new Error(json.error || "Failed to load invoice items");
       }
+
+      const d = json.invoiceDate ? new Date(json.invoiceDate) : null;
+      const salesDate =
+        d && !Number.isNaN(d.getTime())
+          ? `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`
+          : inv.txnDate.split(" ")[0] || "";
+
+      const staffObj =
+        typeof json.staff === "object" && json.staff ? json.staff : undefined;
+      const addedByObj =
+        typeof json.addedBy === "object" && json.addedBy
+          ? json.addedBy
+          : undefined;
+      const fallbackModBy = (
+        staffObj?.name ||
+        addedByObj?.fullName ||
+        inv.staffPrimary ||
+        "ADMIN"
+      ).toUpperCase();
+
+      const lines: StatusModalLine[] = (json.items || []).map((item) => {
+        const modDate = item.statusUpdatedAt
+          ? new Date(item.statusUpdatedAt)
+          : d;
+        const modStr =
+          modDate && !Number.isNaN(modDate.getTime())
+            ? `${String(modDate.getDate()).padStart(2, "0")}-${String(modDate.getMonth() + 1).padStart(2, "0")}-${modDate.getFullYear()}`
+            : salesDate;
+        return {
+          lineId: String(item._id),
+          checked: true,
+          itemName: item.itemName || "-",
+          description: item.description || "",
+          cuttingSize: item.cuttingSize || "",
+          quantity: Number(item.quantity ?? 1),
+          status: item.status || "P",
+          deliveryAddress: item.deliveryAddress || "",
+          modifiedBy: fallbackModBy,
+          modifiedAt: modStr,
+        };
+      });
+
+      setStatusModal({
+        invoiceId: inv.id,
+        invoiceNo: json.invoiceNo || inv.invoiceNo,
+        customerName: json.customerName || inv.customerName,
+        salesDate,
+        lines,
+      });
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Failed to load invoice items",
+      );
+      setStatusModal(null);
+    } finally {
+      setStatusModalLoading(false);
+    }
+  }
+
+  function handleBulkStatusChange(newStatus: string) {
+    setBulkStatus(newStatus);
+    if (!newStatus || !statusModal) return;
+    const anyChecked = statusModal.lines.some((l) => l.checked);
+    setStatusModal((prev) =>
+      prev
+        ? {
+            ...prev,
+            lines: prev.lines.map((l) =>
+              !anyChecked || l.checked ? { ...l, status: newStatus } : l,
+            ),
+          }
+        : null,
+    );
+  }
+
+  async function handleSubmitStatusModal() {
+    if (!statusModal) return;
+    const targetLines = statusModal.lines.filter((l) => l.checked);
+    const linesToUpdate =
+      targetLines.length > 0 ? targetLines : statusModal.lines;
+    if (linesToUpdate.length === 0) {
+      setStatusModal(null);
+      return;
+    }
+
+    setStatusSubmitting(true);
+    try {
+      let latestDelivered = statusModal.lines.every((l) => l.status === "D");
+
+      for (const line of linesToUpdate) {
+        const res = await fetch(
+          `/api/sales-invoices/${statusModal.invoiceId}/items/${line.lineId}/status`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...getAuthHeaders(),
+            },
+            body: JSON.stringify({
+              status: line.status,
+              deliveryAddress: line.deliveryAddress,
+            }),
+          },
+        );
+        const json = (await res.json().catch(() => ({}))) as {
+          isDelivered?: boolean;
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to update line status");
+        }
+        if (typeof json.isDelivered === "boolean") {
+          latestDelivered = json.isDelivered;
+        }
+      }
+
       setInvoices((prev) =>
         prev.map((inv) =>
-          inv.id === id ? { ...inv, statusDelivered: !inv.statusDelivered } : inv
-        )
+          inv.id === statusModal.invoiceId
+            ? { ...inv, statusDelivered: latestDelivered }
+            : inv,
+        ),
       );
-      showToast("Invoice delivery status updated");
+      showToast(`Status updated for ${statusModal.invoiceNo}`);
+      setStatusModal(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to update status");
+    } finally {
+      setStatusSubmitting(false);
     }
   }
 
@@ -222,8 +439,8 @@ export default function SalesInvoicesPage() {
       }
       setInvoices((prev) =>
         prev.map((row) =>
-          row.id === inv.id ? { ...row, due: 0, invoiceStatus: "PAID" } : row
-        )
+          row.id === inv.id ? { ...row, due: 0, invoiceStatus: "PAID" } : row,
+        ),
       );
       showToast(`Payment recorded for ${inv.invoiceNo}`);
     } catch (err) {
@@ -234,7 +451,8 @@ export default function SalesInvoicesPage() {
   const displayedInvoices = invoices.filter((inv) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    if (searchField === "invoiceNo") return inv.invoiceNo.toLowerCase().includes(q);
+    if (searchField === "invoiceNo")
+      return inv.invoiceNo.toLowerCase().includes(q);
     if (searchField === "customer") {
       return (
         inv.customerName.toLowerCase().includes(q) ||
@@ -341,12 +559,18 @@ export default function SalesInvoicesPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-11 border-r border-slate-200 px-3 py-3 text-center" />
-              <th className="border-r border-slate-200 px-3 py-3">INVOICE NO</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                INVOICE NO
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">CUSTOMER</th>
-              <th className="border-r border-slate-200 px-3 py-3">DELIVERY DATE</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                DELIVERY DATE
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">TOTAL</th>
               <th className="border-r border-slate-200 px-3 py-3">DUE</th>
-              <th className="border-r border-slate-200 px-3 py-3">INVOICE STATUS</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                INVOICE STATUS
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">STATUS</th>
               <th className="border-r border-slate-200 px-3 py-3">PAYMENT</th>
               <th className="border-r border-slate-200 px-3 py-3">TXN. DATE</th>
@@ -357,13 +581,19 @@ export default function SalesInvoicesPage() {
           <tbody className="divide-y divide-slate-200 text-[12px]">
             {loading ? (
               <tr>
-                <td colSpan={11} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={11}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading sales invoices from /api/sales-invoices...
                 </td>
               </tr>
             ) : displayedInvoices.length === 0 ? (
               <tr>
-                <td colSpan={11} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={11}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No sales invoices found.
                 </td>
               </tr>
@@ -386,7 +616,7 @@ export default function SalesInvoicesPage() {
                     <td className="border-r border-slate-200 px-3 py-3.5 text-center">
                       <button
                         type="button"
-                        onClick={() => showToast(`Edit ${inv.invoiceNo}`)}
+                        onClick={() => setEditInvoiceId(inv.id)}
                         title={`Edit ${inv.invoiceNo}`}
                         className="inline-flex items-center justify-center text-[#54b800] hover:opacity-80"
                       >
@@ -407,11 +637,16 @@ export default function SalesInvoicesPage() {
                     </td>
 
                     <td className="border-r border-slate-200 px-3 py-3.5">
-                      <span
-                        className={`inline-block rounded-sm border px-3 py-1 text-[11px] font-medium ${invoicePillClass}`}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBillStaffMode(false);
+                          setBillInvoiceId(inv.id);
+                        }}
+                        className={`inline-block cursor-pointer rounded-sm border px-3 py-1 text-[11px] font-medium transition-colors hover:bg-slate-50 ${invoicePillClass}`}
                       >
                         {inv.invoiceNo}
-                      </span>
+                      </button>
                     </td>
 
                     <td className="border-r border-slate-200 px-3 py-3.5">
@@ -448,7 +683,7 @@ export default function SalesInvoicesPage() {
                     <td className="border-r border-slate-200 px-3 py-3.5">
                       <button
                         type="button"
-                        onClick={() => handleToggleStatus(inv.id)}
+                        onClick={() => openChangeStatusModal(inv)}
                         className={`w-24 rounded-sm py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide transition-colors ${
                           inv.statusDelivered
                             ? "bg-[#374151] text-white hover:bg-slate-800"
@@ -463,7 +698,24 @@ export default function SalesInvoicesPage() {
                       {inv.due > 0 && (
                         <button
                           type="button"
-                          onClick={() => handlePayNow(inv)}
+                          onClick={() => {
+                            const now = new Date();
+                            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                            setPayModalTarget({
+                              invoiceId: inv.id,
+                              invoiceNo: inv.invoiceNo,
+                              totalAmount: inv.total,
+                              dueAmount: inv.due,
+                              payAmount: inv.due,
+                              mode: "CASH",
+                              txnNo: "",
+                              customerName: inv.customerName,
+                              paymentDate: todayStr,
+                              hasDiscount: false,
+                              discountApplied: 0,
+                              remarks: "",
+                            });
+                          }}
                           className="w-24 rounded-sm bg-[#48b800] py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide text-white transition-colors hover:bg-[#3fa100]"
                         >
                           PAY NOW
@@ -493,7 +745,7 @@ export default function SalesInvoicesPage() {
                         type="button"
                         onClick={() =>
                           setOpenPrintId((prev) =>
-                            prev === inv.id ? null : inv.id
+                            prev === inv.id ? null : inv.id,
                           )
                         }
                         className="inline-flex items-center gap-1 rounded-sm bg-[#0ea5b7] px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-cyan-700"
@@ -515,26 +767,38 @@ export default function SalesInvoicesPage() {
                       </button>
 
                       {openPrintId === inv.id && (
-                        <div className="absolute right-3 z-20 mt-1 w-36 rounded border border-slate-200 bg-white py-1 shadow-lg">
+                        <div className="absolute right-3 z-20 mt-1 w-40 rounded border border-slate-200 bg-white py-1 shadow-lg">
                           <button
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
-                              showToast(`Printing ${inv.invoiceNo}`);
+                              setBillStaffMode(false);
+                              setBillInvoiceId(inv.id);
                             }}
-                            className="block w-full px-3 py-1.5 text-left text-[11.5px] text-slate-700 hover:bg-slate-50"
+                            className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
                           >
-                            Print Invoice
+                            PRINT CUSTOMER
                           </button>
                           <button
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
-                              showToast(`Printing Chalan for ${inv.invoiceNo}`);
+                              setAssignStaffInvoiceId(inv.id);
                             }}
-                            className="block w-full px-3 py-1.5 text-left text-[11.5px] text-slate-700 hover:bg-slate-50"
+                            className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
                           >
-                            Print Chalan
+                            PRINT STAFF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenPrintId(null);
+                              setBillStaffMode(false);
+                              setBillInvoiceId(inv.id);
+                            }}
+                            className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
+                          >
+                            DOWNLOAD
                           </button>
                         </div>
                       )}
@@ -559,7 +823,8 @@ export default function SalesInvoicesPage() {
             <strong className="font-semibold text-slate-800">
               {Math.min(page * limit, total)}
             </strong>{" "}
-            of <strong className="font-semibold text-slate-800">{total}</strong> entries
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
           </span>
 
           <label className="flex items-center gap-1.5">
@@ -592,10 +857,7 @@ export default function SalesInvoicesPage() {
 
           {Array.from({ length: totalPages }, (_, i) => i + 1)
             .filter(
-              (p) =>
-                p === 1 ||
-                p === totalPages ||
-                Math.abs(p - page) <= 1
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
             )
             .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
@@ -621,7 +883,7 @@ export default function SalesInvoicesPage() {
                 >
                   {item}
                 </button>
-              )
+              ),
             )}
 
           <button
@@ -634,6 +896,342 @@ export default function SalesInvoicesPage() {
           </button>
         </div>
       </div>
+
+      {/* Change Status Modal */}
+      {statusModal && (
+        <div
+          onClick={() => setStatusModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-status-modal-title"
+            className="flex max-h-[90vh] w-full max-w-[1060px] flex-col rounded-md bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-center justify-between px-6 py-4">
+              <h2
+                id="change-status-modal-title"
+                className="text-lg font-bold text-slate-900"
+              >
+                Change Status
+              </h2>
+              <button
+                type="button"
+                onClick={() => setStatusModal(null)}
+                aria-label="Close modal"
+                className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <div className="overflow-y-auto px-6 pb-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-b-0 border-slate-200 bg-white px-4 py-3 text-[12px] font-bold uppercase text-slate-800">
+                <div>
+                  INVOICE NO :{" "}
+                  <span className="font-semibold">{statusModal.invoiceNo}</span>
+                </div>
+                <div>
+                  CUSTOMER NAME :{" "}
+                  <span className="font-semibold">
+                    {statusModal.customerName}
+                  </span>
+                </div>
+                <div>
+                  SALES DATE :{" "}
+                  <span className="font-semibold">{statusModal.salesDate}</span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-slate-200">
+                <table className="w-full min-w-[820px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
+                      <th className="w-10 border-r border-slate-200 px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={
+                            statusModal.lines.length > 0 &&
+                            statusModal.lines.every((l) => l.checked)
+                          }
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setStatusModal((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    lines: prev.lines.map((l) => ({
+                                      ...l,
+                                      checked,
+                                    })),
+                                  }
+                                : null,
+                            );
+                          }}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-[#2563eb]"
+                        />
+                      </th>
+                      <th className="w-10 border-r border-slate-200 px-3 py-2.5">
+                        #
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2.5">
+                        ITEM NAME
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2.5">
+                        ITEM DESCRIPTION
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2.5">
+                        CUTTING SIZE / IMEI NO.
+                      </th>
+                      <th className="w-14 border-r border-slate-200 px-3 py-2.5">
+                        QTY
+                      </th>
+                      <th className="w-56 border-r border-slate-200 px-3 py-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>STATUS</span>
+                          <select
+                            value={bulkStatus}
+                            onChange={(e) =>
+                              handleBulkStatusChange(e.target.value)
+                            }
+                            className="h-7 rounded border border-slate-300 bg-white px-2 text-[10.5px] font-medium text-slate-700 focus:border-[#2563eb] focus:outline-none"
+                          >
+                            <option value="">SELECT STATUS</option>
+                            {LINE_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </th>
+                      <th className="w-48 border-r border-slate-200 px-3 py-2.5">
+                        ADDRESS
+                      </th>
+                      <th className="w-28 px-3 py-2.5">MODIFIED</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
+                    {statusModalLoading ? (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="py-8 text-center text-xs text-slate-500"
+                        >
+                          Loading invoice items...
+                        </td>
+                      </tr>
+                    ) : statusModal.lines.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={9}
+                          className="py-8 text-center text-xs text-slate-500"
+                        >
+                          No line items found on this invoice.
+                        </td>
+                      </tr>
+                    ) : (
+                      statusModal.lines.map((line, idx) => (
+                        <tr key={line.lineId} className="hover:bg-slate-50/50">
+                          <td className="border-r border-slate-200 px-3 py-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={line.checked}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setStatusModal((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        lines: prev.lines.map((l) =>
+                                          l.lineId === line.lineId
+                                            ? { ...l, checked }
+                                            : l,
+                                        ),
+                                      }
+                                    : null,
+                                );
+                              }}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-[#2563eb]"
+                            />
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            {idx + 1}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3 font-medium">
+                            {line.itemName}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            {line.description}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            {line.cuttingSize}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            {line.quantity}
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            <select
+                              value={line.status}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setStatusModal((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        lines: prev.lines.map((l) =>
+                                          l.lineId === line.lineId
+                                            ? { ...l, status: val }
+                                            : l,
+                                        ),
+                                      }
+                                    : null,
+                                );
+                              }}
+                              className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+                            >
+                              {LINE_STATUS_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="border-r border-slate-200 px-3 py-3">
+                            <input
+                              type="text"
+                              value={line.deliveryAddress}
+                              onChange={(e) => {
+                                const addr = e.target.value;
+                                setStatusModal((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        lines: prev.lines.map((l) =>
+                                          l.lineId === line.lineId
+                                            ? { ...l, deliveryAddress: addr }
+                                            : l,
+                                        ),
+                                      }
+                                    : null,
+                                );
+                              }}
+                              className="h-9 w-full rounded border border-slate-300 bg-white px-2.5 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-3 py-3 text-[11px]">
+                            <div className="font-semibold uppercase text-slate-800">
+                              {line.modifiedBy}
+                            </div>
+                            <div className="text-[10px] font-semibold text-slate-600">
+                              {line.modifiedAt}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-5 flex justify-center">
+                <button
+                  type="button"
+                  onClick={handleSubmitStatusModal}
+                  disabled={statusSubmitting || statusModalLoading}
+                  className="rounded bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {statusSubmitting ? "Submitting..." : "Submit"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Update Sales Invoice Modal */}
+      <UpdateSalesInvoiceModal
+        invoiceId={editInvoiceId}
+        onClose={() => setEditInvoiceId(null)}
+        onSaved={() =>
+          fetchInvoices({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            from: dateFrom || undefined,
+            to: dateTo || undefined,
+          })
+        }
+        onToast={showToast}
+      />
+
+      {/* Sales Invoice Bill & Print Modal */}
+      <SalesInvoiceBillModal
+        invoiceId={billInvoiceId}
+        initialStaffMode={billStaffMode}
+        onClose={() => {
+          setBillInvoiceId(null);
+          setBillStaffMode(false);
+        }}
+        onCancelled={() =>
+          fetchInvoices({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            from: dateFrom || undefined,
+            to: dateTo || undefined,
+          })
+        }
+        onToast={showToast}
+      />
+
+      {/* Assign Staff Modal (for Print Staff) */}
+      <AssignStaffModal
+        invoiceId={assignStaffInvoiceId}
+        onClose={() => setAssignStaffInvoiceId(null)}
+        onAssigned={(invId) => {
+          fetchInvoices({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            from: dateFrom || undefined,
+            to: dateTo || undefined,
+          });
+          setBillStaffMode(true);
+          setBillInvoiceId(invId);
+        }}
+        onToast={showToast}
+      />
+
+      {/* Pay Now Modal */}
+      <PayNowModal
+        target={payModalTarget}
+        onClose={() => setPayModalTarget(null)}
+        onSaved={() =>
+          fetchInvoices({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            from: dateFrom || undefined,
+            to: dateTo || undefined,
+          })
+        }
+        onToast={showToast}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Navbar from "./Navbar";
 import ModuleSidebar from "./ModuleSidebar";
+import Footer from "./Footer";
 
 export default function PortalShell({
   children,
@@ -43,19 +44,21 @@ export default function PortalShell({
 
   return (
     <div
-      className={`min-h-screen text-slate-800 ${
+      className={`flex min-h-screen flex-col text-slate-800 ${
         isDashboard ? "bg-[#f8f9fc]" : "bg-white"
       }`}
     >
       <Navbar userName={userName} />
 
-      <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] max-w-[1440px] flex-col md:flex-row">
+      <div className="flex w-full flex-1 flex-col md:flex-row">
         <ModuleSidebar />
 
         <main className="flex-1 overflow-x-auto">
           {children}
         </main>
       </div>
+
+      <Footer />
     </div>
   );
 }

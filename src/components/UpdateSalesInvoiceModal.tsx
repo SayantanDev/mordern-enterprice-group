@@ -1,0 +1,713 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface CatalogItem {
+  _id: number;
+  name: string;
+  salePrice?: number;
+  wholesalePrice?: number;
+}
+
+interface EditableLine {
+  _id?: string;
+  item?: number;
+  itemName: string;
+  cuttingSize: string;
+  description: string;
+  height: number;
+  width: number;
+  area: number;
+  quantity: number;
+  unitPrice: number;
+  wholesalePrice: number;
+  netPrice: number;
+  status?: string;
+}
+
+interface UpdateSalesInvoiceModalProps {
+  invoiceId: string | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onToast: (msg: string) => void;
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function calcLine(line: EditableLine, recalcArea: boolean): EditableLine {
+  const height = Number(line.height) || 0;
+  const width = Number(line.width) || 0;
+  const area =
+    recalcArea && height > 0 && width > 0
+      ? round2((height * width) / 144)
+      : Number(line.area) || 0;
+  const quantity = Number(line.quantity) || 0;
+  const unitPrice = Number(line.unitPrice) || 0;
+  const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
+  return { ...line, height, width, area, quantity, unitPrice, netPrice };
+}
+
+function emptyLine(): EditableLine {
+  return {
+    itemName: "",
+    cuttingSize: "",
+    description: "",
+    height: 0,
+    width: 0,
+    area: 0,
+    quantity: 1,
+    unitPrice: 0,
+    wholesalePrice: 0,
+    netPrice: 0,
+  };
+}
+
+export default function UpdateSalesInvoiceModal({
+  invoiceId,
+  onClose,
+  onSaved,
+  onToast,
+}: UpdateSalesInvoiceModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+
+  const [customerLabel, setCustomerLabel] = useState("");
+  const [mobileNo, setMobileNo] = useState("");
+  const [gstNo, setGstNo] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
+  const [deliveryTime, setDeliveryTime] = useState("");
+  const [address, setAddress] = useState("");
+
+  const [lines, setLines] = useState<EditableLine[]>([]);
+  const [discount, setDiscount] = useState(0);
+  const [shippingCharge, setShippingCharge] = useState(0);
+  const [extraCharge, setExtraCharge] = useState(0);
+  const [creditNote, setCreditNote] = useState(0);
+
+  // Lock body scroll & close on Escape
+  useEffect(() => {
+    if (!invoiceId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [invoiceId, onClose]);
+
+  // Fetch invoice details + item catalog
+  useEffect(() => {
+    if (!invoiceId) return;
+    let active = true;
+
+    async function loadData() {
+      setLoading(true);
+      setError(null);
+      try {
+        const headers = getClientAuthHeaders();
+        const [invRes, itemsRes] = await Promise.all([
+          fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
+          fetch("/api/items?limit=1000", { headers }),
+        ]);
+
+        const invJson = await invRes.json();
+        if (!invRes.ok) {
+          throw new Error(invJson.error || "Failed to load invoice");
+        }
+
+        const itemsJson = itemsRes.ok ? await itemsRes.json() : { data: [] };
+        if (!active) return;
+
+        setCatalogItems(Array.isArray(itemsJson.data) ? itemsJson.data : []);
+
+        const custName = invJson.customerName || invJson.customer?.name || "CASH";
+        const custMob = invJson.customerMobile || invJson.customer?.mobile || "";
+        setCustomerLabel(custMob ? `${custName} (${custMob})` : custName);
+        setMobileNo(custMob);
+        setGstNo(invJson.gstNo || "");
+        setDeliveryDate(invJson.deliveryDate || "");
+        setDeliveryTime(invJson.deliveryTime || "");
+        setAddress(invJson.address || "");
+
+        setDiscount(Number(invJson.discount) || 0);
+        setShippingCharge(Number(invJson.shippingCharge) || 0);
+        setExtraCharge(Number(invJson.extraCharge) || 0);
+        setCreditNote(Number(invJson.creditNote) || 0);
+
+        const mappedLines: EditableLine[] = (invJson.items || []).map(
+          (l: Record<string, unknown>) =>
+            calcLine(
+              {
+                _id: l._id ? String(l._id) : undefined,
+                item: l.item ? Number(l.item) : undefined,
+                itemName: String(l.itemName || ""),
+                cuttingSize: String(l.cuttingSize || ""),
+                description: String(l.description || ""),
+                height: Number(l.height) || 0,
+                width: Number(l.width) || 0,
+                area: Number(l.area) || 0,
+                quantity: Number(l.quantity) || 1,
+                unitPrice: Number(l.unitPrice) || 0,
+                wholesalePrice: Number(l.wholesalePrice) || 0,
+                netPrice: Number(l.netPrice) || 0,
+                status: l.status ? String(l.status) : "P",
+              },
+              false
+            )
+        );
+        setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load invoice");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [invoiceId]);
+
+  if (!invoiceId) return null;
+
+  const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
+  const payableAmount = round2(
+    grandTotal - discount + shippingCharge + extraCharge - creditNote
+  );
+
+  function updateLine(index: number, patch: Partial<EditableLine>, recalcArea = false) {
+    setLines((prev) =>
+      prev.map((l, i) => (i === index ? calcLine({ ...l, ...patch }, recalcArea) : l))
+    );
+  }
+
+  function handleItemSelect(index: number, selectedName: string) {
+    const found = catalogItems.find((c) => c.name === selectedName);
+    if (found) {
+      updateLine(index, {
+        item: found._id,
+        itemName: found.name,
+        unitPrice: Number(found.salePrice) || 0,
+        wholesalePrice: Number(found.wholesalePrice) || 0,
+      });
+    } else {
+      updateLine(index, { item: undefined, itemName: selectedName });
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!invoiceId) return;
+
+    setSaving(true);
+    setError(null);
+    try {
+      const payload = {
+        gstNo,
+        deliveryDate,
+        deliveryTime,
+        address,
+        discount: Number(discount) || 0,
+        shippingCharge: Number(shippingCharge) || 0,
+        extraCharge: Number(extraCharge) || 0,
+        items: lines.map((l) => ({
+          ...(l._id ? { _id: l._id } : {}),
+          ...(l.item ? { item: l.item } : {}),
+          itemName: l.itemName,
+          cuttingSize: l.cuttingSize,
+          description: l.description,
+          height: Number(l.height) || 0,
+          width: Number(l.width) || 0,
+          area: Number(l.area) || 0,
+          quantity: Number(l.quantity) || 1,
+          unitPrice: Number(l.unitPrice) || 0,
+          wholesalePrice: Number(l.wholesalePrice) || 0,
+          status: l.status || "P",
+        })),
+      };
+
+      const res = await fetch(`/api/sales-invoices/${invoiceId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          ...getClientAuthHeaders(),
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to update sales invoice");
+      }
+
+      onToast("Sales invoice updated");
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update sales invoice");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="update-invoice-title"
+        className="flex max-h-[92vh] w-full max-w-[1200px] flex-col rounded-md bg-white shadow-2xl"
+      >
+        {/* Modal Header */}
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
+          <h2 id="update-invoice-title" className="text-xl font-bold text-slate-900">
+            Update Sales Invoice
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Modal Body */}
+        <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
+          {error && (
+            <div className="mb-4 rounded border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
+              {error}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="py-16 text-center text-sm text-slate-500">
+              Loading invoice details...
+            </div>
+          ) : (
+            <>
+              {/* Top 2-Column Customer & Delivery Form */}
+              <div className="mb-6 grid grid-cols-1 gap-x-8 gap-y-3.5 lg:grid-cols-2">
+                {/* Left Column */}
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-12 items-center gap-3">
+                    <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                      Customer <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={customerLabel}
+                      className="col-span-8 h-9 rounded border border-slate-200 bg-slate-200/70 px-3 text-[12px] text-slate-800 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-3">
+                    <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                      Mobile No
+                    </label>
+                    <input
+                      type="text"
+                      readOnly
+                      value={mobileNo}
+                      className="col-span-8 h-9 rounded border border-slate-200 bg-slate-200/70 px-3 text-[12px] text-slate-800 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-3">
+                    <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                      GST NO.
+                    </label>
+                    <input
+                      type="text"
+                      value={gstNo}
+                      onChange={(e) => setGstNo(e.target.value)}
+                      placeholder="GST NO."
+                      className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Right Column */}
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-12 items-center gap-3">
+                    <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                      Delivery Date &amp; Time
+                    </label>
+                    <div className="col-span-8 grid grid-cols-2 gap-3">
+                      <input
+                        type={deliveryDate ? "date" : "text"}
+                        value={deliveryDate}
+                        onFocus={(e) => (e.target.type = "date")}
+                        onBlur={(e) => {
+                          if (!e.target.value) e.target.type = "text";
+                        }}
+                        onChange={(e) => setDeliveryDate(e.target.value)}
+                        placeholder="DELIVERY DATE"
+                        className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                      />
+                      <input
+                        type={deliveryTime ? "time" : "text"}
+                        value={deliveryTime}
+                        onFocus={(e) => (e.target.type = "time")}
+                        onBlur={(e) => {
+                          if (!e.target.value) e.target.type = "text";
+                        }}
+                        onChange={(e) => setDeliveryTime(e.target.value)}
+                        placeholder="DELIVERY TIME"
+                        className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-12 items-center gap-3">
+                    <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                      Address
+                    </label>
+                    <input
+                      type="text"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="ADDRESS"
+                      className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Line Items & Totals Table */}
+              <div className="overflow-x-auto border border-slate-200">
+                <table className="w-full min-w-[1040px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
+                      <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                        ITEM NAME <span className="text-red-500">*</span>
+                      </th>
+                      <th className="w-36 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                        CUTTING SIZE /IMEI NO
+                      </th>
+                      <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                        DESCRIPTION
+                      </th>
+                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                        HEIGHT
+                      </th>
+                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                        WIDTH
+                      </th>
+                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                        AREA
+                      </th>
+                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                        QTY
+                      </th>
+                      <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
+                        UNIT PRICE
+                      </th>
+                      <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
+                        WHOLESALE PRICE
+                      </th>
+                      <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
+                        NET PRICE
+                      </th>
+                      <th className="w-20 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
+                    {lines.map((line, idx) => (
+                      <tr key={idx}>
+                        {/* ITEM NAME */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <select
+                            value={line.itemName}
+                            onChange={(e) => handleItemSelect(idx, e.target.value)}
+                            className="h-8 w-full rounded border border-transparent bg-white px-2 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+                          >
+                            <option value="">Select Item</option>
+                            {line.itemName &&
+                              !catalogItems.some((c) => c.name === line.itemName) && (
+                                <option value={line.itemName}>{line.itemName}</option>
+                              )}
+                            {catalogItems.map((c) => (
+                              <option key={c._id} value={c.name}>
+                                {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+
+                        {/* CUTTING SIZE */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="text"
+                            value={line.cuttingSize}
+                            onChange={(e) =>
+                              updateLine(idx, { cuttingSize: e.target.value })
+                            }
+                            className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* DESCRIPTION */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="text"
+                            value={line.description}
+                            onChange={(e) =>
+                              updateLine(idx, { description: e.target.value })
+                            }
+                            className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* HEIGHT */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={line.height}
+                            onChange={(e) =>
+                              updateLine(
+                                idx,
+                                { height: Number(e.target.value) },
+                                true
+                              )
+                            }
+                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* WIDTH */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={line.width}
+                            onChange={(e) =>
+                              updateLine(
+                                idx,
+                                { width: Number(e.target.value) },
+                                true
+                              )
+                            }
+                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* AREA */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={line.area}
+                            onChange={(e) =>
+                              updateLine(idx, { area: Number(e.target.value) }, false)
+                            }
+                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* QTY */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            step="any"
+                            value={line.quantity}
+                            onChange={(e) =>
+                              updateLine(idx, { quantity: Number(e.target.value) })
+                            }
+                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* UNIT PRICE */}
+                        <td className="border-r border-slate-200 p-1.5">
+                          <input
+                            type="number"
+                            step="any"
+                            value={line.unitPrice}
+                            onChange={(e) =>
+                              updateLine(idx, { unitPrice: Number(e.target.value) })
+                            }
+                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                          />
+                        </td>
+
+                        {/* WHOLESALE PRICE (read-only gray) */}
+                        <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2 text-[12px] text-slate-700">
+                          {line.wholesalePrice}
+                        </td>
+
+                        {/* NET PRICE (read-only gray) */}
+                        <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2 font-medium text-slate-800">
+                          {line.netPrice}
+                        </td>
+
+                        {/* - / + ACTION BUTTONS */}
+                        <td className="px-2 py-1.5">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={lines.length <= 1}
+                              onClick={() =>
+                                setLines((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              title="Remove row"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              −
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLines((prev) => [
+                                  ...prev.slice(0, idx + 1),
+                                  emptyLine(),
+                                  ...prev.slice(idx + 1),
+                                ])
+                              }
+                              title="Add row"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {/* Totals Summary Rows */}
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-semibold uppercase text-slate-700"
+                      >
+                        TOTAL
+                      </td>
+                      <td
+                        colSpan={2}
+                        className="px-3 py-2 text-[12px] font-medium text-slate-800"
+                      >
+                        {grandTotal}
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                      >
+                        DISCOUNT
+                      </td>
+                      <td colSpan={2} className="px-2 py-1">
+                        <input
+                          type="number"
+                          step="any"
+                          value={discount}
+                          onChange={(e) => setDiscount(Number(e.target.value))}
+                          className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
+                        />
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                      >
+                        SHIPPING CHARGE
+                      </td>
+                      <td colSpan={2} className="px-2 py-1">
+                        <input
+                          type="number"
+                          step="any"
+                          value={shippingCharge}
+                          onChange={(e) => setShippingCharge(Number(e.target.value))}
+                          className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
+                        />
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                      >
+                        EXTRA CHARGE
+                      </td>
+                      <td colSpan={2} className="px-2 py-1">
+                        <input
+                          type="number"
+                          step="any"
+                          value={extraCharge}
+                          onChange={(e) => setExtraCharge(Number(e.target.value))}
+                          className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
+                        />
+                      </td>
+                    </tr>
+
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-bold uppercase text-slate-900"
+                      >
+                        PAYABLE AMOUNT
+                      </td>
+                      <td
+                        colSpan={2}
+                        className="px-3 py-2 text-[12px] font-bold text-slate-900"
+                      >
+                        {payableAmount}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Submit / Cancel Footer */}
+              <div className="mt-5 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded border border-slate-300 bg-white px-5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="rounded bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {saving ? "Updating..." : "Update Invoice"}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
