@@ -41,8 +41,8 @@ const NAV_MENUS: NavMenu[] = [
       { label: "Sales Invoice List", href: "/section/sales/invoices" },
       { label: "Payment In", href: "/section/sales/payments" },
       { label: "Sales Return", href: "/section/sales/returns" },
-      { label: "Add Quotation", href: "/section/sales/quotations" },
-      { label: "Quotation/Estimate", href: "/section/sales/quotations-list" },
+      { label: "Add Quotation", href: "/section/sales/quotations/new" },
+      { label: "List Quotation", href: "/section/sales/quotations" },
       { label: "Customer", href: "/section/sales/customers" },
 
     ],

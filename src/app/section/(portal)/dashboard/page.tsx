@@ -43,6 +43,14 @@ function getMonthRange(offsetFromCurrent: number) {
   return { from, to, label };
 }
 
+const PL_COLORS: Record<string, string> = {
+  Sale: "#6d3bd6",
+  "Sales Return": "#ef4444",
+  Purchase: "#0088fe",
+  "Purchase Return": "#10b981",
+  Expense: "#f59e0b",
+};
+
 export default function DashboardPage() {
   const [monthOffset, setMonthOffset] = useState(0);
   const [monthLabel, setMonthLabel] = useState("");
@@ -52,11 +60,11 @@ export default function DashboardPage() {
   const [plRows, setPlRows] = useState<
     { key: string; label: string; amount: number; percentage: number; color: string }[]
   >([
-    { key: "Sale", label: "Sale", amount: 0, percentage: 0, color: "#6d3bd6" },
-    { key: "Sales Return", label: "Sales Return", amount: 0, percentage: 0, color: "#94a3b8" },
-    { key: "Purchase", label: "Purchase", amount: 0, percentage: 0, color: "#94a3b8" },
-    { key: "Purchase Return", label: "Purchase Return", amount: 0, percentage: 0, color: "#94a3b8" },
-    { key: "Expense", label: "Expense", amount: 0, percentage: 0, color: "#6d3bd6" },
+    { key: "Sale", label: "Sale", amount: 0, percentage: 0, color: PL_COLORS.Sale },
+    { key: "Sales Return", label: "Sales Return", amount: 0, percentage: 0, color: PL_COLORS["Sales Return"] },
+    { key: "Purchase", label: "Purchase", amount: 0, percentage: 0, color: PL_COLORS.Purchase },
+    { key: "Purchase Return", label: "Purchase Return", amount: 0, percentage: 0, color: PL_COLORS["Purchase Return"] },
+    { key: "Expense", label: "Expense", amount: 0, percentage: 0, color: PL_COLORS.Expense },
   ]);
   const [topProducts, setTopProducts] = useState<{ id: string; name: string; sale: number }[]>([]);
   const [lowStockItems, setLowStockItems] = useState<{ id: string; name: string; stock: number }[]>([]);
@@ -107,7 +115,7 @@ export default function DashboardPage() {
           label: r.label,
           amount: r.amount,
           percentage: plTotal > 0 ? Math.round((r.amount / plTotal) * 100) : 0,
-          color: r.label === "Sale" || r.label === "Expense" ? "#6d3bd6" : "#94a3b8",
+          color: PL_COLORS[r.label] || "#6d3bd6",
         }))
       );
 

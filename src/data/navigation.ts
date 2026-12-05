@@ -38,12 +38,12 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
       items: [
         {
           label: "Add Quotation",
-          href: "/section/sales/quotations",
+          href: "/section/sales/quotations/new",
           apiEndpoint: "/api/sales-quotations",
         },
         {
           label: "List Quotation",
-          href: "/section/sales/quotations-list",
+          href: "/section/sales/quotations",
           apiEndpoint: "/api/sales-quotations",
         },
       ],

@@ -78,7 +78,11 @@ export default function DonutChart({
             strokeDashoffset={seg.dashOffset}
             strokeLinecap="butt"
             className="transition-all duration-500 ease-out"
-          />
+          >
+            <title>
+              {seg.label}: {seg.value}
+            </title>
+          </circle>
         ))}
       </svg>
     </div>
