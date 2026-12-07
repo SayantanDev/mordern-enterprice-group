@@ -113,9 +113,9 @@ export default function AddSalesQuotationPage() {
 
     const headers = getClientAuthHeaders();
     Promise.all([
-      fetch("/api/customers?limit=1000", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/referred-by?limit=1000", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/items?limit=1000", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/items?limit=all&fields=name,uom,salePrice,wholesalePrice", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
       .then(([custJson, refJson, itemJson]) => {
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);

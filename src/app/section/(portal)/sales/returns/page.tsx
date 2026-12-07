@@ -480,7 +480,7 @@ export default function SalesReturnsPage() {
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-none bg-white shadow-2xl"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
               <h2 className="text-lg font-bold text-slate-900">

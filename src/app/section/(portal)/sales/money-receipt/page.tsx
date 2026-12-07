@@ -79,7 +79,7 @@ export default function MoneyReceiptPage() {
 
   const loadCustomers = useCallback(async () => {
     try {
-      const res = await fetch("/api/customers?limit=1000", {
+      const res = await fetch("/api/customers?limit=all&fields=name,mobile", {
         headers: getClientAuthHeaders(),
       });
       if (!res.ok) return;

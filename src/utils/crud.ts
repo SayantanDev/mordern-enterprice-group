@@ -63,8 +63,9 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
 
   const list = async (ctx: ApiContext) => {
     const q = ctx.query;
-    const page = Math.max(Number(q.page) || 1, 1);
-    const limit = Math.min(Math.max(Number(q.limit) || 20, 1), 1000);
+    const fetchAll = String(q.limit || '').toLowerCase() === 'all';
+    const page = fetchAll ? 1 : Math.max(Number(q.page) || 1, 1);
+    const limit = fetchAll ? 0 : Math.min(Math.max(Number(q.limit) || 20, 1), 10000);
     let sortSpec: Record<string, 1 | -1> = sort;
     if (q.sort) {
       sortSpec = {};
@@ -75,10 +76,10 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
         });
     }
     const query = buildQuery(q);
-    const cursor = TargetModel.find(query as Record<string, never>)
-      .sort(sortSpec)
-      .skip((page - 1) * limit)
-      .limit(limit);
+    const cursor = TargetModel.find(query as Record<string, never>).sort(sortSpec);
+    if (!fetchAll) {
+      cursor.skip((page - 1) * limit).limit(limit);
+    }
     if (q.fields) cursor.select(String(q.fields).split(',').join(' '));
     if (populate && q.populate === '1') cursor.populate(populate);
     const [data, total] = await Promise.all([
@@ -86,7 +87,13 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
       TargetModel.countDocuments(query as Record<string, never>),
     ]);
     data.forEach((d) => (d.id = d._id));
-    return { total, page, limit, pages: Math.ceil(total / limit), data };
+    return {
+      total,
+      page,
+      limit: fetchAll ? total : limit,
+      pages: fetchAll ? 1 : Math.ceil(total / limit),
+      data,
+    };
   };
 
   const load = async (id: string | number): Promise<HydratedDocument<T, TMethods>> => {

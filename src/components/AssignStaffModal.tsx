@@ -66,7 +66,7 @@ export default function AssignStaffModal({
       try {
         const headers = getClientAuthHeaders();
         const [staffRes, invRes] = await Promise.all([
-          fetch("/api/staff?limit=1000", { headers }),
+          fetch("/api/staff?limit=all", { headers }),
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
         ]);
 
@@ -165,7 +165,7 @@ export default function AssignStaffModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="assign-staff-title"
-        className="w-full max-w-[460px] rounded-md bg-white shadow-2xl"
+        className="w-full max-w-[460px] rounded-none bg-white shadow-2xl"
       >
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-3">

@@ -432,7 +432,7 @@ export default function ListCustomersPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-md bg-white p-6 shadow-2xl"
+            className="w-full max-w-lg rounded-none bg-white p-6 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Edit Customer</h2>
@@ -537,7 +537,7 @@ export default function ListCustomersPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-none bg-white shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
               <h2 className="text-lg font-bold text-slate-900">

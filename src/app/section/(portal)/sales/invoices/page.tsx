@@ -151,6 +151,8 @@ export default function SalesInvoicesPage() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [invoices, setInvoices] = useState<SalesInvoiceRow[]>([]);
+  // console.log("invoice is ",invoices);
+  
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openPrintId, setOpenPrintId] = useState<string | null>(null);
@@ -464,6 +466,8 @@ export default function SalesInvoicesPage() {
       (inv.staffSecondary || "").toLowerCase().includes(q)
     );
   });
+  console.log("display Invoices ,",displayedInvoices);
+  
 
   return (
     <div className="bg-white px-5 py-6 sm:px-8">
@@ -908,7 +912,7 @@ export default function SalesInvoicesPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="change-status-modal-title"
-            className="flex max-h-[90vh] w-full max-w-[1060px] flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[90vh] w-full max-w-[1060px] flex-col rounded-none bg-white shadow-2xl"
           >
             <div className="flex shrink-0 items-center justify-between px-6 py-4">
               <h2

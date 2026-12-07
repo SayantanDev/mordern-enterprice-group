@@ -481,7 +481,7 @@ export default function ListSalesQuotationPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-none bg-white shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5">
               <h2 className="text-lg font-bold text-slate-900">

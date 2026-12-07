@@ -59,10 +59,10 @@ export default function AddPurchaseInvoicePage() {
 
     const headers = getClientAuthHeaders();
     Promise.all([
-      fetch("/api/suppliers?limit=1000", { headers }).then((r) =>
+      fetch("/api/suppliers?limit=all&fields=name,mobile", { headers }).then((r) =>
         r.ok ? r.json() : { data: [] }
       ),
-      fetch("/api/items?limit=1000", { headers }).then((r) =>
+      fetch("/api/items?limit=all&fields=name,purchasePrice", { headers }).then((r) =>
         r.ok ? r.json() : { data: [] }
       ),
     ])

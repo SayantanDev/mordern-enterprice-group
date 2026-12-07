@@ -156,7 +156,7 @@ export default function PayNowModal({
     role="dialog"
     aria-modal="true"
     aria-labelledby="pay-now-title"
-    className="flex max-h-[92vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5"
+    className="flex max-h-[92vh] w-full max-w-[540px] flex-col overflow-hidden rounded-none bg-white shadow-2xl ring-1 ring-slate-900/5"
   >
     {/* Header */}
     <div className="relative flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">

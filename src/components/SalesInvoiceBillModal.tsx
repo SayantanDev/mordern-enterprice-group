@@ -246,7 +246,7 @@ export default function SalesInvoiceBillModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="bill-modal-title"
-        className="flex max-h-[95vh] w-full max-w-[95vw] flex-col rounded-md bg-white shadow-2xl xl:max-w-[1280px]"
+        className="flex max-h-[95vh] w-full max-w-[95vw] flex-col rounded-none bg-white shadow-2xl xl:max-w-[1280px]"
       >
         {/* Top Modal Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-3.5">

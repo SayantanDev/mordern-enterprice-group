@@ -38,7 +38,7 @@ function round2(n: number): number {
 export default function ListPurchaseReturnPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(50);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
@@ -70,10 +70,13 @@ export default function ListPurchaseReturnPage() {
       try {
         const targetPage = opts?.page ?? page;
         const targetLimit = opts?.limit ?? limit;
+        // console.log("target limit is ",targetLimit);
+        
         const params = new URLSearchParams({
           populate: "1",
           page: String(targetPage),
           limit: String(targetLimit),
+          fields: "invoiceNo,supplier,supplierName,purchaseDate,receivedDate,grandTotal,dueAmount",
         });
         if (opts?.search) params.set("search", opts.search);
 
@@ -387,7 +390,7 @@ export default function ListPurchaseReturnPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[92vh] w-full max-w-3xl flex-col rounded-none bg-white shadow-2xl"
           >
             <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
               <h2 className="text-lg font-bold text-slate-900">

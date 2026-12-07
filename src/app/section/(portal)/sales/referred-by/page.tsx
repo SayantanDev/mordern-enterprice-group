@@ -299,7 +299,7 @@ export default function ListReferredByPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-md bg-white p-6 shadow-2xl"
+            className="w-full max-w-md rounded-none bg-white p-6 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Edit Referred By</h2>

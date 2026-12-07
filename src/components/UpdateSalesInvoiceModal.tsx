@@ -118,7 +118,7 @@ export default function UpdateSalesInvoiceModal({
         const headers = getClientAuthHeaders();
         const [invRes, itemsRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
-          fetch("/api/items?limit=1000", { headers }),
+          fetch("/api/items?limit=all&fields=name,salePrice,wholesalePrice", { headers }),
         ]);
 
         const invJson = await invRes.json();
@@ -274,7 +274,7 @@ export default function UpdateSalesInvoiceModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="update-invoice-title"
-        className="flex max-h-[92vh] w-full max-w-[1200px] flex-col rounded-md bg-white shadow-2xl"
+        className="flex max-h-[92vh] w-full max-w-[1200px] flex-col rounded-none bg-white shadow-2xl"
       >
         {/* Modal Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-4">
