@@ -89,6 +89,11 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
           apiEndpoint: "/api/purchase-invoices",
         },
         {
+          label: "List Invoices",
+          href: "/section/purchase/list-invoices",
+          apiEndpoint: "/api/purchase-invoices",
+        },
+        {
           label: "Payment Out",
           href: "/section/purchase/payments",
           apiEndpoint: "/api/purchase-payments",
@@ -98,11 +103,7 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
           href: "/section/purchase/returns",
           apiEndpoint: "/api/purchase-returns",
         },
-        {
-          label: "List Invoices",
-          href: "/section/purchase/list-invoices",
-          apiEndpoint: "/api/purchase-returns",
-        },
+        
       ],
     },
     {
