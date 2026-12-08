@@ -5,6 +5,7 @@ import MoneyReceiptPrintModal, {
   type MoneyReceiptPrintData,
 } from "@/components/MoneyReceiptPrintModal";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
 
 interface CustomerOption {
   _id: number;
@@ -251,19 +252,18 @@ export default function MoneyReceiptPage() {
               <label className="col-span-4 text-[12px] font-medium text-slate-700">
                 Customer <span className="text-red-500">*</span>
               </label>
-              <select
-                value={customerId}
-                onChange={(e) => setCustomerId(e.target.value)}
-                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-              >
-                <option value="">SELECT CUSTOMER</option>
-                {customers.map((c) => (
-                  <option key={c._id} value={String(c._id)}>
-                    {c.name}
-                    {c.mobile ? ` (${c.mobile})` : ""}
-                  </option>
-                ))}
-              </select>
+              <div className="col-span-8">
+                <SearchableSelect
+                  value={customerId}
+                  onChange={setCustomerId}
+                  options={customers.map((c) => ({
+                    value: String(c._id),
+                    label: `${c.name}${c.mobile ? ` (${c.mobile})` : ""}`,
+                  }))}
+                  placeholder="SELECT CUSTOMER"
+                  searchPlaceholder="Search customer..."
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-12 items-center gap-3">

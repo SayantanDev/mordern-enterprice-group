@@ -14,13 +14,15 @@ const list = (v?: string) =>
 const nums = (v?: string) => list(v).map(Number).filter(Boolean);
 const live = { isDeleted: { $ne: true } };
 
-// Collection By Employee — ?users=4,5&modes=CASH,UPI
+// Collection By Employee — ?users=4,5&modes=CASH,UPI&page=1&limit=20
 export async function collectionByEmployee(ctx: ApiContext) {
   const match: Record<string, unknown> = { ...live };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.paymentDate = r;
   if (nums(ctx.query.users).length) match.receivedBy = { $in: nums(ctx.query.users) };
   if (list(ctx.query.modes).length) match.mode = { $in: list(ctx.query.modes) };
+  const limit = Math.min(Number(ctx.query.limit) || 20, 5000);
+  const page = Math.max(Number(ctx.query.page) || 1, 1);
   const rows = await M.SalesPayment.find(match).sort({ paymentDate: 1, _id: 1 }).lean();
   const out = rows.map((p) => ({
     invoiceNo: p.invoiceNo,
@@ -40,6 +42,8 @@ export async function collectionByEmployee(ctx: ApiContext) {
     byUser[userKey] = round2((byUser[userKey] || 0) + x.cashAmount + x.othersAmount);
     byMode[x.paymentMode] = round2((byMode[x.paymentMode] || 0) + x.cashAmount + x.othersAmount);
   });
+  const total = out.length;
+  const pagedRows = out.slice((page - 1) * limit, page * limit);
   return {
     totals: {
       cash: round2(out.reduce((s, x) => s + x.cashAmount, 0)),
@@ -47,8 +51,11 @@ export async function collectionByEmployee(ctx: ApiContext) {
       byUser,
       byMode,
     },
-    count: out.length,
-    rows: out,
+    count: total,
+    total,
+    page,
+    limit,
+    rows: pagedRows,
   };
 }
 

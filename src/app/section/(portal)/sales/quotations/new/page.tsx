@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
 
 interface CustomerOption {
   _id: number;
@@ -247,18 +248,21 @@ export default function AddSalesQuotationPage() {
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Referred By
             </label>
-            <select
-              value={referredById}
-              onChange={(e) => setReferredById(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            >
-              <option value="">SELECT REFERRED BY</option>
-              {referrers.map((r) => (
-                <option key={r._id} value={String(r._id)}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
+            <div className="col-span-8">
+              <SearchableSelect
+                value={referredById}
+                onChange={setReferredById}
+                options={[
+                  { value: "", label: "SELECT REFERRED BY" },
+                  ...referrers.map((r) => ({
+                    value: String(r._id),
+                    label: r.name,
+                  })),
+                ]}
+                placeholder="SELECT REFERRED BY"
+                searchPlaceholder="Search referred by..."
+              />
+            </div>
           </div>
           <div className="hidden lg:col-span-6 lg:block" />
 
@@ -267,19 +271,18 @@ export default function AddSalesQuotationPage() {
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Customer <span className="text-red-500">*</span>
             </label>
-            <select
-              value={customerId}
-              onChange={(e) => handleCustomerChange(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            >
-              <option value="">SELECT CUSTOMER</option>
-              {customers.map((c) => (
-                <option key={c._id} value={String(c._id)}>
-                  {c.name}
-                  {c.mobile ? ` (${c.mobile})` : ""}
-                </option>
-              ))}
-            </select>
+            <div className="col-span-8">
+              <SearchableSelect
+                value={customerId}
+                onChange={handleCustomerChange}
+                options={customers.map((c) => ({
+                  value: String(c._id),
+                  label: `${c.name}${c.mobile ? ` (${c.mobile})` : ""}`,
+                }))}
+                placeholder="SELECT CUSTOMER"
+                searchPlaceholder="Search customer..."
+              />
+            </div>
           </div>
 
           {/* Contact & GST NO */}
@@ -414,18 +417,17 @@ export default function AddSalesQuotationPage() {
               {lines.map((line, idx) => (
                 <tr key={idx}>
                   <td className="border-r border-slate-200 p-1.5">
-                    <select
+                    <SearchableSelect
                       value={line.itemName}
-                      onChange={(e) => handleItemSelect(idx, e.target.value)}
-                      className="h-8 w-full rounded bg-white px-2 text-[12px] focus:outline-none"
-                    >
-                      <option value="">SELECT ITEMS</option>
-                      {catalogItems.map((c) => (
-                        <option key={c._id} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleItemSelect(idx, val)}
+                      options={catalogItems.map((c) => ({
+                        value: c.name,
+                        label: c.name,
+                      }))}
+                      placeholder="SELECT ITEMS"
+                      searchPlaceholder="Search item..."
+                      className="h-8 border-transparent"
+                    />
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <input

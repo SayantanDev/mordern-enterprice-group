@@ -401,7 +401,11 @@ export default function DynamicReportPage() {
       if (config.supportsRefByFilter && selectedRefBys.length > 0) {
         params.set("refBy", selectedRefBys.map((r) => r._id).join(","));
       }
-      if (normalizedSlug === "item-status" || normalizedSlug === "itemwise-sales") {
+      if (
+        normalizedSlug === "item-status" ||
+        normalizedSlug === "itemwise-sales" ||
+        normalizedSlug === "collection-by-employee"
+      ) {
         params.set("page", String(page));
         params.set("limit", String(limit));
       }
@@ -756,23 +760,15 @@ export default function DynamicReportPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-
-              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
-
               placeholder="DATE FROM"
               className="input-premium w-40 text-slate-700"
-
             />
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-
-              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
-
               placeholder="DATE TO"
               className="input-premium w-40 text-slate-700"
-
             />
           </>
         )}
@@ -913,12 +909,49 @@ export default function DynamicReportPage() {
                 </td>
               </tr>
             )}
+
+            {/* Collection By Employee COLLECTION & TOTAL rows */}
+            {normalizedSlug === "collection-by-employee" && !loading && (() => {
+              const totals = (rawData.totals as { cash?: number; others?: number } | undefined) || {};
+              const cashTotal = Number(totals.cash ?? 0);
+              const othersTotal = Number(totals.others ?? 0);
+              const grandTotal = Math.round((cashTotal + othersTotal) * 100) / 100;
+              return (
+                <>
+                  <tr className="bg-white text-[12px] text-slate-800">
+                    <td
+                      colSpan={5}
+                      className="border-r border-slate-200 px-3 py-2.5 text-right uppercase text-slate-700"
+                    >
+                      COLLECTION
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 font-bold">
+                      {cashTotal}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 font-bold">
+                      {othersTotal}
+                    </td>
+                    <td className="px-3 py-2.5" />
+                  </tr>
+                  <tr className="bg-white">
+                    <td
+                      colSpan={config.columns.length}
+                      className="py-3.5 text-center text-[18px] font-medium tracking-wide text-slate-800"
+                    >
+                      TOTAL : {grandTotal}
+                    </td>
+                  </tr>
+                </>
+              );
+            })()}
           </tbody>
         </table>
       </div>
 
-      {/* Pagination Bar (Item Status & Item-wise Sales — 20 per page from DB) */}
-      {(normalizedSlug === "item-status" || normalizedSlug === "itemwise-sales") && (
+      {/* Pagination Bar (20 per page from DB) */}
+      {(normalizedSlug === "item-status" ||
+        normalizedSlug === "itemwise-sales" ||
+        normalizedSlug === "collection-by-employee") && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
           <span>
             Showing{" "}

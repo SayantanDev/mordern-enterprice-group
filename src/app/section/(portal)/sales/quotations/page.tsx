@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
+import BrandLogo from "@/components/BrandLogo";
 
 function PrinterIcon() {
   return (
@@ -11,6 +13,37 @@ function PrinterIcon() {
         d="M6 9V2h12v7m0 5h2a2 2 0 002-2v-3a2 2 0 00-2-2H4a2 2 0 00-2 2v3a2 2 0 002 2h2m0 0v5h12v-5M6 14h12" />
     </svg>
   );
+}
+
+function numberToWords(num: number): string {
+  const n = Math.floor(Math.abs(num));
+  if (n === 0) return "Zero";
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = [
+    "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+  ];
+  function convertChunk(val: number): string {
+    if (val === 0) return "";
+    if (val < 20) return ones[val];
+    if (val < 100) {
+      return tens[Math.floor(val / 10)] + (val % 10 ? ` ${ones[val % 10]}` : "");
+    }
+    return `${ones[Math.floor(val / 100)]} Hundred${val % 100 ? ` ${convertChunk(val % 100)}` : ""}`;
+  }
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const rest = n % 1000;
+  if (crore) parts.push(`${convertChunk(crore)} Crore`);
+  if (lakh) parts.push(`${convertChunk(lakh)} Lakh`);
+  if (thousand) parts.push(`${convertChunk(thousand)} Thousand`);
+  if (rest) parts.push(convertChunk(rest));
+  return parts.join(" ");
 }
 
 interface ApiQuotation {
@@ -243,18 +276,21 @@ export default function ListSalesQuotationPage() {
           className="input-premium min-w-[220px] max-w-xs flex-1"
         />
 
-        <select
-          value={referredByFilter}
-          onChange={(e) => setReferredByFilter(e.target.value)}
-          className="input-premium min-w-[200px] text-slate-700"
-        >
-          <option value="">SELECT REFERRED BY</option>
-          {referrers.map((r) => (
-            <option key={r._id} value={String(r._id)}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+        <div className="min-w-[200px]">
+          <SearchableSelect
+            value={referredByFilter}
+            onChange={setReferredByFilter}
+            options={[
+              { value: "", label: "SELECT REFERRED BY" },
+              ...referrers.map((r) => ({
+                value: String(r._id),
+                label: r.name,
+              })),
+            ]}
+            placeholder="SELECT REFERRED BY"
+            searchPlaceholder="Search referred by..."
+          />
+        </div>
 
         <button
           type="submit"
@@ -552,12 +588,12 @@ export default function ListSalesQuotationPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[94vh] w-full max-w-5xl flex-col rounded-md bg-white shadow-2xl"
+            className="flex max-h-[94vh] w-full max-w-5xl flex-col rounded-none bg-white shadow-2xl"
           >
             {/* Title bar */}
-            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5 print:hidden">
               <h2 className="text-lg font-bold text-slate-900">
-                Sales Invoice
+                Sales Quotation
               </h2>
               <button
                 type="button"
@@ -570,261 +606,225 @@ export default function ListSalesQuotationPage() {
 
             <div className="overflow-y-auto p-6">
               {/* Action buttons */}
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 rounded bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                    className="inline-flex items-center gap-1.5 rounded bg-[#ea580c] px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700"
                   >
                     <PrinterIcon /> Print Normal
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 rounded bg-[#14b8a6] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-600"
+                    className="inline-flex items-center gap-1.5 rounded bg-[#1e293b] px-4 py-2 text-xs font-semibold text-white hover:bg-slate-900"
                   >
                     <PrinterIcon /> Print Staff
                   </button>
                 </div>
                 <button
                   type="button"
-
-                  onClick={() =>
-                    setViewQuotation(null)
-                  } /* wire to your cancel handler if needed */
+                  onClick={() => setViewQuotation(null)}
                   className="inline-flex items-center gap-1.5 rounded bg-[#dc2626] px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
-
-                  // onClick={() => window.print()}
-                  // className="btn-add"
-
                 >
-                  × Cancel Invoice
+                  × Close
                 </button>
               </div>
 
-              {/* ===== Printable Invoice Sheet ===== */}
-              <div
-                id="invoice-print-area"
-                className="border border-black bg-white text-[11px] text-black"
-              >
-                {/* Company header */}
-                <div className="flex items-center gap-4 border-b border-black px-4 py-3">
-                  <img
-                    src="/logo.png"
-                    alt="logo"
-                    className="h-14 w-14 object-contain"
-                    onError={(e) =>
-                      ((e.target as HTMLImageElement).style.display = "none")
-                    }
-                  />
-                  <div className="flex-1 text-center">
-                    <h3 className="text-lg font-bold uppercase tracking-wide">
-                      MODERN ENTERPRISE
-                    </h3>
-                    <p className="text-[11px]">
-                      OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
-                    </p>
-                    <p className="text-[11px]">
-                      Phone No : 8436692777 &nbsp; Email :
-                      MODERNENTERPRISESLG@GMAIL.COM
-                    </p>
+              {/* ===== Printable Quotation Sheet ===== */}
+              <div id="invoice-print-area" className="bg-white text-[11px] text-black">
+                <div className="border border-black">
+                  {/* Company header */}
+                  <div className="flex items-center gap-4 border-b border-black px-4 py-3">
+                    <BrandLogo size="md" />
+                    <div className="flex-1 text-center">
+                      <h3 className="text-lg font-bold uppercase tracking-wide">
+                        MODERN ENTERPRISE
+                      </h3>
+                      <p className="text-[11px]">
+                        OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
+                      </p>
+                      <p className="text-[11px]">
+                        Phone No : 8436692777 &nbsp; Email : MODERNENTERPRISESLG@GMAIL.COM
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                {/* Buyer + Invoice meta */}
-                <div className="grid grid-cols-2 border-b border-black">
-                  <div className="border-r border-black px-4 py-2.5">
-                    <p className="mb-1 font-bold">
-                      Buyer&apos;s Name and Address
-                    </p>
-                    <p className="uppercase">
-                      {String(viewQuotation.customerName || "CASH")}
-                    </p>
-                    {Boolean(viewQuotation.customerMobile) && (
-  <p>Phone No :- {String(viewQuotation.customerMobile)}</p>
-)}
-{Boolean(viewQuotation.address) && (
-  <p className="uppercase">
-    {String(viewQuotation.address)}
-  </p>
-)}
+                  {/* Buyer + Quotation meta */}
+                  <div className="grid grid-cols-2 border-b border-black">
+                    <div className="border-r border-black px-4 py-2.5">
+                      <p className="mb-1 font-bold">Buyer&apos;s Name and Address</p>
+                      <p className="uppercase">
+                        {String(viewQuotation.customerName || "CASH")}
+                      </p>
+                      {Boolean(viewQuotation.customerMobile) && (
+                        <p>Phone No :- {String(viewQuotation.customerMobile)}</p>
+                      )}
+                      {Boolean(viewQuotation.address) && (
+                        <p className="uppercase">{String(viewQuotation.address)}</p>
+                      )}
+                    </div>
+                    <div className="px-4 py-2.5">
+                      <p>
+                        <strong>Quotation No :</strong>{" "}
+                        {String(viewQuotation.quotationNo || "")}
+                        <span className="ml-4">
+                          <strong>Quotation Date :</strong>{" "}
+                          {formatDateDMY(String(viewQuotation.quotationDate || ""))}
+                        </span>
+                      </p>
+                      {Boolean(viewQuotation.dueDate) && (
+                        <p className="mt-1">
+                          <strong>Expiry Date :</strong>{" "}
+                          {formatDateDMY(String(viewQuotation.dueDate || ""))}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <div className="px-4 py-2.5">
-                    <p>
-                      <strong>Invoice No :</strong>{" "}
-                      {String(viewQuotation.quotationNo || "")}
-                    </p>
-                    <p className="mt-1">
-                      <strong>Invoice Date :</strong>{" "}
-                      {formatDateDMY(String(viewQuotation.quotationDate || ""))}
-                    </p>
-                  </div>
-                </div>
 
-                {/* Items table */}
-                <table className="w-full border-collapse text-left">
-                  <thead>
-                    <tr className="border-b border-black font-bold">
-                      <th className="border-r border-black px-2 py-1.5">
-                        SI No
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5">
-                        Item Name
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5">
-                        Item Description
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5 text-right">
-                        Whole Sale Price
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5 text-right">
-                        Unit Price
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5 text-right">
-                        Total Area
-                      </th>
-                      <th className="border-r border-black px-2 py-1.5 text-right">
-                        Qty
-                      </th>
-                      <th className="px-2 py-1.5 text-right">Net Price</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(
-                      (viewQuotation.items as Record<string, unknown>[]) || []
-                    ).map((it, i) => (
-                      <tr key={i} className="align-top">
-                        <td className="border-r border-black px-2 py-1.5">
-                          {i + 1}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5 uppercase">
-                          {String(it.itemName || "-")}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5">
-                          {String(it.description || "")}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5 text-right">
-                          {String(it.wholeSalePrice ?? 0)}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5 text-right">
-                          {String(it.unitPrice ?? 0)}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5 text-right">
-                          {String(it.area ?? 0)}
-                        </td>
-                        <td className="border-r border-black px-2 py-1.5 text-right">
-                          {String(it.quantity ?? 1)}
-                        </td>
-                        <td className="px-2 py-1.5 text-right">
-                          {String(it.netPrice ?? 0)}
-                        </td>
+                  {/* Items table */}
+                  <table className="w-full border-collapse text-left">
+                    <thead>
+                      <tr className="border-b border-black font-bold">
+                        <th className="border-r border-black px-2 py-1.5">SI No</th>
+                        <th className="border-r border-black px-2 py-1.5">Item Name</th>
+                        <th className="border-r border-black px-2 py-1.5">Item Description</th>
+                        <th className="border-r border-black px-2 py-1.5 text-right">
+                          Whole Sale Price
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5 text-right">
+                          Unit Price
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5 text-right">
+                          Total Area
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5 text-right">Qty</th>
+                        <th className="px-2 py-1.5 text-right">Net Price</th>
                       </tr>
-                    ))}
-                    {/* filler space like the printed sheet */}
-                    <tr>
-                      <td className="border-r border-black px-2 py-8" />
-                      <td className="border-r border-black" />
-                      <td className="border-r border-black" />
-                      <td className="border-r border-black" />
-                      <td className="border-r border-black" />
-                      <td className="border-r border-black" />
-                      <td className="border-r border-black" />
-                      <td />
-                    </tr>
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {(
+                        (viewQuotation.items as Record<string, unknown>[]) || []
+                      ).map((it, i) => (
+                        <tr key={i} className="align-top">
+                          <td className="border-r border-black px-2 py-1.5">{i + 1}</td>
+                          <td className="border-r border-black px-2 py-1.5 font-bold uppercase">
+                            {String(it.itemName || "-")}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5">
+                            {String(it.description || "")}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.wholesalePrice ?? it.wholeSalePrice ?? 0)}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.unitPrice ?? 0)}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.area ?? 0)}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.quantity ?? 1)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            {String(it.netPrice ?? 0)}
+                          </td>
+                        </tr>
+                      ))}
+                      <tr>
+                        <td className="border-r border-black px-2 py-8" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td />
+                      </tr>
+                    </tbody>
+                  </table>
 
-                {/* Terms + Totals */}
-                <div className="grid grid-cols-2 border-t border-black">
-                  {/* Terms */}
-                  <div className="border-r border-black px-3 py-2">
-                    <p className="mb-1 font-bold">Terms &amp; Conditions:</p>
-                    <ol className="list-decimal space-y-0.5 pl-4 text-[10.5px]">
-                      <li>
-                        Receive your goods between 10 days from the delivery
-                        date.
-                      </li>
-                      <li>
-                        Check your goods before delivery, after deliver goods
-                        can not be changed.
-                      </li>
-                      <li>Order can not cancelled after placing.</li>
-                      <li>
-                        Advance and payment is not refundable, only can be
-                        adjusted.
-                      </li>
-                      <li>Delivery date is not fixed, it can be changed.</li>
-                    </ol>
-                  </div>
+                  {/* Terms + Totals */}
+                  <div className="grid grid-cols-2 border-t border-black">
+                    <div className="border-r border-black px-3 py-2">
+                      <p className="mb-1 font-bold">Terms &amp; Conditions:</p>
+                      <ol className="list-decimal space-y-0.5 pl-4 text-[10.5px]">
+                        <li>Receive your goods between 10days from the delivery date.</li>
+                        <li>
+                          Check your goods before delivery, after deliver goods can not be changed.
+                        </li>
+                        <li>Order can not cancelled after placing.</li>
+                        <li>Advance and payment is not refundable, only can be adjusted.</li>
+                        <li>Delivery date is not fixed, it can be changed.</li>
+                      </ol>
+                    </div>
 
-                  {/* Totals */}
-                  <div className="text-[11px]">
-                    {[
-                      ["Total Amount", viewQuotation.grandTotal ?? 0],
-                      ["Discount (-)", viewQuotation.discount ?? 0],
-                      [
-                        "Shipping Charges(+)",
-                        viewQuotation.shippingCharge ?? 0,
-                      ],
-                      ["Extra Charges(+)", viewQuotation.extraCharge ?? 0],
-                    ].map(([label, val]) => (
-                      <div
-                        key={String(label)}
-                        className="flex justify-between border-b border-black px-3 py-1.5"
-                      >
-                        <span>{String(label)}</span>
-                        <span>{String(val)}</span>
-                      </div>
-                    ))}
-                    <div className="flex justify-between border-b border-black px-3 py-1.5 font-bold">
-                      <span>Grand Total</span>
-                      <span>
-                        {String(
-                          viewQuotation.payableAmount ??
-                            viewQuotation.grandTotal ??
-                            0,
-                        )}
-                      </span>
-                    </div>
-                    <div className="flex justify-between border-b border-black px-3 py-1.5">
-                      <span>Received Amount:</span>
-                      <span>{String(viewQuotation.receivedAmount ?? 0)}</span>
-                    </div>
-                    <div className="flex justify-between px-3 py-1.5">
-                      <span>Due Amount</span>
-                      <span>
-                        {String(
-                          viewQuotation.dueAmount ??
+                    <div className="text-[11px]">
+                      {[
+                        ["Total Amount", viewQuotation.grandTotal ?? 0],
+                        ["Discount (-)", viewQuotation.discount ?? 0],
+                        ["Shipping Charges(+)", viewQuotation.shippingCharge ?? 0],
+                        ["Extra Charges(+)", viewQuotation.extraCharge ?? 0],
+                      ].map(([label, val]) => (
+                        <div
+                          key={String(label)}
+                          className="flex justify-between border-b border-black px-3 py-1.5"
+                        >
+                          <span>{String(label)}</span>
+                          <span>{String(val)}</span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between border-b border-black px-3 py-1.5 font-bold">
+                        <span>Grand Total</span>
+                        <span>
+                          {String(
                             viewQuotation.payableAmount ??
-                            viewQuotation.grandTotal ??
-                            0,
-                        )}
-                      </span>
+                              viewQuotation.grandTotal ??
+                              0
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-b border-black px-3 py-1.5">
+                        <span>Received Amount:</span>
+                        <span>{String(viewQuotation.receivedAmount ?? 0)}</span>
+                      </div>
+                      <div className="flex justify-between px-3 py-1.5">
+                        <span>Due Amount</span>
+                        <span>
+                          {String(
+                            viewQuotation.dueAmount ??
+                              viewQuotation.payableAmount ??
+                              viewQuotation.grandTotal ??
+                              0
+                          )}
+                        </span>
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Amount in words */}
+                  <div className="border-t border-black px-3 py-2">
+                    <strong>Amount in Words :</strong>{" "}
+                    {numberToWords(
+                      Number(
+                        viewQuotation.payableAmount ??
+                          viewQuotation.grandTotal ??
+                          0
+                      )
+                    )}{" "}
+                    Only
                   </div>
                 </div>
 
-                {/* Amount in words */}
-                <div className="border-t border-black px-3 py-2">
-                  <strong>Amount in Words :</strong>{" "}
-                  {String(viewQuotation.amountInWords || "")}
-                </div>
-
-                {/* Signatures */}
-                <div className="grid grid-cols-2 border-t border-black">
+                {/* Separate Signatures Box */}
+                <div className="mt-3 grid grid-cols-2 border border-black">
                   <div className="flex flex-col items-center justify-end border-r border-black px-3 pb-3 pt-16">
-                    <span className="text-[11px]">
-                      Customer&apos;s Signature
-                    </span>
+                    <span className="text-[11px]">Customer&apos;s Signature</span>
                   </div>
                   <div className="flex flex-col items-center justify-between px-3 pb-3 pt-2">
-                    <span className="text-[11px] font-bold">
-                      For MODERN ENTERPRISE
-                    </span>
-                    <span className="mt-12 text-[11px]">
-                      Authorized Signatory
-                    </span>
+                    <span className="text-[11px] font-bold">For MODERN ENTERPRISE</span>
+                    <span className="mt-12 text-[11px]">Authorized Signatory</span>
                   </div>
                 </div>
               </div>

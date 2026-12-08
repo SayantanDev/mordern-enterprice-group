@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
 
 interface SupplierOption {
   _id: number;
@@ -173,18 +174,19 @@ export default function AddPurchaseInvoicePage() {
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Supplier <span className="text-red-500">*</span>
             </label>
-            <select
-              value={supplierId}
-              onChange={(e) => setSupplierId(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            >
-              <option value="">SELECT SUPPLIER</option>
-              {suppliers.map((s) => (
-                <option key={s._id} value={String(s._id)}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <div className="col-span-8">
+              <SearchableSelect
+                value={supplierId}
+                onChange={setSupplierId}
+                options={suppliers.map((s) => ({
+                  value: String(s._id),
+                  label: s.name,
+                  keywords: s.mobile || "",
+                }))}
+                placeholder="SELECT SUPPLIER"
+                searchPlaceholder="Search supplier..."
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-12 items-center gap-3">
@@ -249,18 +251,17 @@ export default function AddPurchaseInvoicePage() {
               {lines.map((line, idx) => (
                 <tr key={idx}>
                   <td className="border-r border-slate-200 p-1.5">
-                    <select
+                    <SearchableSelect
                       value={line.itemName}
-                      onChange={(e) => handleItemSelect(idx, e.target.value)}
-                      className="h-9 w-full rounded bg-white px-2 text-[12px] focus:outline-none"
-                    >
-                      <option value="">SELECT ITEMS</option>
-                      {catalogItems.map((c) => (
-                        <option key={c._id} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => handleItemSelect(idx, val)}
+                      options={catalogItems.map((c) => ({
+                        value: c.name,
+                        label: c.name,
+                      }))}
+                      placeholder="SELECT ITEMS"
+                      searchPlaceholder="Search item..."
+                      className="border-transparent"
+                    />
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <input

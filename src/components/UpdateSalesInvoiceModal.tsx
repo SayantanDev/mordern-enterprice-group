@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
 
 interface CatalogItem {
   _id: number;
@@ -440,22 +441,23 @@ export default function UpdateSalesInvoiceModal({
                       <tr key={idx}>
                         {/* ITEM NAME */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <select
+                          <SearchableSelect
                             value={line.itemName}
-                            onChange={(e) => handleItemSelect(idx, e.target.value)}
-                            className="h-8 w-full rounded border border-transparent bg-white px-2 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
-                          >
-                            <option value="">Select Item</option>
-                            {line.itemName &&
-                              !catalogItems.some((c) => c.name === line.itemName) && (
-                                <option value={line.itemName}>{line.itemName}</option>
-                              )}
-                            {catalogItems.map((c) => (
-                              <option key={c._id} value={c.name}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(val) => handleItemSelect(idx, val)}
+                            options={[
+                              ...(line.itemName &&
+                              !catalogItems.some((c) => c.name === line.itemName)
+                                ? [{ value: line.itemName, label: line.itemName }]
+                                : []),
+                              ...catalogItems.map((c) => ({
+                                value: c.name,
+                                label: c.name,
+                              })),
+                            ]}
+                            placeholder="Select Item"
+                            searchPlaceholder="Search item..."
+                            className="h-8 border-transparent"
+                          />
                         </td>
 
                         {/* CUTTING SIZE */}

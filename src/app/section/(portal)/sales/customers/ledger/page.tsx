@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchableSelect from "@/components/SearchableSelect";
 
 interface CustomerOption {
   _id: number;
@@ -159,21 +160,19 @@ function CustomerLedgerContent() {
         className="mb-5 flex flex-wrap items-center gap-4 print:hidden"
       >
         <div className="w-full sm:w-[270px]">
-          <select
+          <SearchableSelect
             value={selectedCustomerId}
-            onChange={(e) => setSelectedCustomerId(e.target.value)}
+            onChange={setSelectedCustomerId}
             disabled={loadingCustomers}
-            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
-          >
-            <option value="">
-              {loadingCustomers ? "Loading customers..." : "SELECT CUSTOMER"}
-            </option>
-            {customers.map((c) => (
-              <option key={c._id} value={String(c._id)}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            options={customers.map((c) => ({
+              value: String(c._id),
+              label: c.name,
+              keywords: c.mobile || "",
+            }))}
+            placeholder={loadingCustomers ? "Loading customers..." : "SELECT CUSTOMER"}
+            searchPlaceholder="Search customer..."
+            className="border-slate-300"
+          />
         </div>
 
         <div className="relative w-full sm:w-[240px]">
