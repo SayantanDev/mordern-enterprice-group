@@ -5,7 +5,8 @@ import { SyncLog } from '@/models/SyncLog';
 import { runSync, currentSync } from '@/scraper/sync';
 import { scrapeDetails } from '@/scraper/details';
 import { migrate } from '@/migrate';
-import { HttpError } from '@/utils/http';
+import { cloneDatabase } from '@/services/cloneDb';
+import { bad, HttpError } from '@/utils/http';
 import type { ApiContext } from '@/utils/route';
 
 interface AdminJob {
@@ -64,6 +65,56 @@ export async function runMigrate() {
   const ok = startJob('migrate', (log) => migrate({ log }));
   return NextResponse.json(
     ok ? { message: 'Migration started' } : { message: 'A job is already running' },
+    { status: ok ? 202 : 409 }
+  );
+}
+
+// POST /api/admin/clone { sourceDb?: "modernv1", targetDb?: "modernv2", collections?: [...], includeRaw?: true, dropTarget?: false, batchSize?: 1000, wait?: false }
+export async function cloneDb(ctx: ApiContext) {
+  const {
+    sourceDb = process.env.DB_NAME || 'modernv1',
+    targetDb = process.env.TARGET_DB_NAME || 'modernv2',
+    collections,
+    includeRaw = true,
+    dropTarget = false,
+    batchSize,
+    wait = false,
+  } = (ctx.body || {}) as {
+    sourceDb?: string;
+    targetDb?: string;
+    collections?: string[];
+    includeRaw?: boolean;
+    dropTarget?: boolean;
+    batchSize?: number;
+    wait?: boolean;
+  };
+
+  const from = String(sourceDb).trim();
+  const to = String(targetDb).trim();
+  if (!from || !to) throw bad('sourceDb and targetDb are required');
+  if (from === to) throw bad('sourceDb and targetDb must be different');
+
+  if (wait) {
+    if (state.running || currentSync()) {
+      return NextResponse.json({ message: 'A job is already running' }, { status: 409 });
+    }
+    return cloneDatabase({ sourceDb: from, targetDb: to, collections, includeRaw, dropTarget, batchSize });
+  }
+
+  const ok = startJob('clone', async (log) => {
+    await cloneDatabase({
+      sourceDb: from,
+      targetDb: to,
+      collections,
+      includeRaw,
+      dropTarget,
+      batchSize,
+      log,
+    });
+  });
+
+  return NextResponse.json(
+    ok ? { message: 'Database clone started', sourceDb: from, targetDb: to } : { message: 'A job is already running' },
     { status: ok ? 202 : 409 }
   );
 }
