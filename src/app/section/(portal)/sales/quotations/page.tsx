@@ -4,6 +4,15 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
+function PrinterIcon() {
+  return (
+    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <path strokeLinecap="round" strokeLinejoin="round"
+        d="M6 9V2h12v7m0 5h2a2 2 0 002-2v-3a2 2 0 00-2-2H4a2 2 0 00-2 2v3a2 2 0 002 2h2m0 0v5h12v-5M6 14h12" />
+    </svg>
+  );
+}
+
 interface ApiQuotation {
   _id: number | string;
   id?: number | string;
@@ -47,6 +56,7 @@ function formatTxnDate(iso?: string): string {
   return `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${mins} ${ampm}`;
 }
 
+
 export default function ListSalesQuotationPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [referredByFilter, setReferredByFilter] = useState("");
@@ -62,7 +72,10 @@ export default function ListSalesQuotationPage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [openPrintId, setOpenPrintId] = useState<string | null>(null);
-  const [viewQuotation, setViewQuotation] = useState<Record<string, unknown> | null>(null);
+  const [viewQuotation, setViewQuotation] = useState<Record<
+    string,
+    unknown
+  > | null>(null);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -112,12 +125,14 @@ export default function ListSalesQuotationPage() {
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load quotations");
+        setError(
+          err instanceof Error ? err.message : "Failed to load quotations",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
@@ -162,12 +177,15 @@ export default function ListSalesQuotationPage() {
       if (!res.ok) throw new Error(json.error || "Failed to load quotation");
       setViewQuotation(json);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to load quotation");
+      showToast(
+        err instanceof Error ? err.message : "Failed to load quotation",
+      );
     }
   }
 
   async function handleConvert(id: string, quotNo?: string) {
-    if (!window.confirm(`Convert quotation ${quotNo || ""} to Sales Invoice?`)) return;
+    if (!window.confirm(`Convert quotation ${quotNo || ""} to Sales Invoice?`))
+      return;
     try {
       const res = await fetch(`/api/sales-quotations/${id}/convert`, {
         method: "POST",
@@ -240,8 +258,18 @@ export default function ListSalesQuotationPage() {
           type="submit"
           className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
         >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           Search
         </button>
@@ -259,10 +287,16 @@ export default function ListSalesQuotationPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-10 border-r border-slate-200 px-3 py-3" />
-              <th className="border-r border-slate-200 px-3 py-3">QUOTATION NO</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                QUOTATION NO
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">CUSTOMER</th>
-              <th className="border-r border-slate-200 px-3 py-3">REFERRED BY</th>
-              <th className="border-r border-slate-200 px-3 py-3">QUOTATION DATE</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                REFERRED BY
+              </th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                QUOTATION DATE
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">DUE DATE</th>
               <th className="border-r border-slate-200 px-3 py-3">TOTAL</th>
               <th className="border-r border-slate-200 px-3 py-3">TXN. DATE</th>
@@ -274,13 +308,19 @@ export default function ListSalesQuotationPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={10} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={10}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading quotations...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={10}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No quotations found.
                 </td>
               </tr>
@@ -341,7 +381,11 @@ export default function ListSalesQuotationPage() {
                         {formatTxnDate(row.quotationDate)}
                       </div>
                       <div className="mt-0.5 text-[10px] font-bold uppercase text-slate-800">
-                        {(addedByObj?.fullName || addedByObj?.username || "ADMIN").toUpperCase()}
+                        {(
+                          addedByObj?.fullName ||
+                          addedByObj?.username ||
+                          "ADMIN"
+                        ).toUpperCase()}
                       </div>
                     </td>
                     <td className="border-r border-slate-200 px-3 py-3">
@@ -363,13 +407,25 @@ export default function ListSalesQuotationPage() {
                       <button
                         type="button"
                         onClick={() =>
-                          setOpenPrintId((prev) => (prev === rowId ? null : rowId))
+                          setOpenPrintId((prev) =>
+                            prev === rowId ? null : rowId,
+                          )
                         }
                         className="inline-flex items-center gap-1 rounded-sm bg-[#0ea5b7] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-cyan-700"
                       >
                         <span>Print</span>
-                        <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                        <svg
+                          className="h-3 w-3"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19 9l-7 7-7-7"
+                          />
                         </svg>
                       </button>
 
@@ -418,7 +474,8 @@ export default function ListSalesQuotationPage() {
             <strong className="font-semibold text-slate-800">
               {Math.min(page * limit, total)}
             </strong>{" "}
-            of <strong className="font-semibold text-slate-800">{total}</strong> entries
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
           </span>
           <select
             value={limit}
@@ -445,7 +502,9 @@ export default function ListSalesQuotationPage() {
             Previous
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
             .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
               acc.push(p);
@@ -469,7 +528,7 @@ export default function ListSalesQuotationPage() {
                 >
                   {item}
                 </button>
-              )
+              ),
             )}
           <button
             type="button"
@@ -481,6 +540,7 @@ export default function ListSalesQuotationPage() {
           </button>
         </div>
       </div>
+      
 
       {/* Quotation Print Modal */}
       {viewQuotation && (
@@ -490,71 +550,275 @@ export default function ListSalesQuotationPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-none bg-white shadow-2xl"
+            className="flex max-h-[94vh] w-full max-w-5xl flex-col rounded-md bg-white shadow-2xl"
           >
+            {/* Title bar */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5">
               <h2 className="text-lg font-bold text-slate-900">
-                Quotation — {String(viewQuotation.quotationNo || "")}
+                Sales Invoice
               </h2>
               <button
                 type="button"
                 onClick={() => setViewQuotation(null)}
-                className="text-slate-400 hover:text-slate-700"
+                className="text-xl leading-none text-slate-400 hover:text-slate-700"
               >
                 ×
               </button>
             </div>
+
             <div className="overflow-y-auto p-6">
-              <div className="mb-4">
+              {/* Action buttons */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  >
+                    <PrinterIcon /> Print Normal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded bg-[#14b8a6] px-4 py-2 text-xs font-semibold text-white hover:bg-teal-600"
+                  >
+                    <PrinterIcon /> Print Staff
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="rounded bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                  onClick={() =>
+                    setViewQuotation(null)
+                  } /* wire to your cancel handler if needed */
+                  className="inline-flex items-center gap-1.5 rounded bg-[#dc2626] px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
                 >
-                  Print Quotation
+                  × Cancel Invoice
                 </button>
               </div>
-              <div id="invoice-print-area" className="border border-black bg-white p-4 text-xs text-black">
-                <div className="mb-3 text-center">
-                  <h3 className="text-base font-bold uppercase">MODERN ENTERPRISE</h3>
-                  <p className="text-[11px] font-bold uppercase">SALES QUOTATION</p>
-                </div>
-                <div className="mb-3 flex justify-between border-y border-black py-2 text-[11px]">
-                  <div>
-                    <strong>Customer:</strong> {String(viewQuotation.customerName || "CASH")}
-                    {viewQuotation.customerMobile ? ` (${String(viewQuotation.customerMobile)})` : ""}
+
+              {/* ===== Printable Invoice Sheet ===== */}
+              <div
+                id="invoice-print-area"
+                className="border border-black bg-white text-[11px] text-black"
+              >
+                {/* Company header */}
+                <div className="flex items-center gap-4 border-b border-black px-4 py-3">
+                  <img
+                    src="/logo.png"
+                    alt="logo"
+                    className="h-14 w-14 object-contain"
+                    onError={(e) =>
+                      ((e.target as HTMLImageElement).style.display = "none")
+                    }
+                  />
+                  <div className="flex-1 text-center">
+                    <h3 className="text-lg font-bold uppercase tracking-wide">
+                      MODERN ENTERPRISE
+                    </h3>
+                    <p className="text-[11px]">
+                      OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
+                    </p>
+                    <p className="text-[11px]">
+                      Phone No : 8436692777 &nbsp; Email :
+                      MODERNENTERPRISESLG@GMAIL.COM
+                    </p>
                   </div>
-                  <div>
-                    <strong>Quotation No:</strong> {String(viewQuotation.quotationNo || "")} |{" "}
-                    <strong>Date:</strong> {formatDateDMY(String(viewQuotation.quotationDate || ""))}
+                </div>
+
+                {/* Buyer + Invoice meta */}
+                <div className="grid grid-cols-2 border-b border-black">
+                  <div className="border-r border-black px-4 py-2.5">
+                    <p className="mb-1 font-bold">
+                      Buyer&apos;s Name and Address
+                    </p>
+                    <p className="uppercase">
+                      {String(viewQuotation.customerName || "CASH")}
+                    </p>
+                    {Boolean(viewQuotation.customerMobile) && (
+  <p>Phone No :- {String(viewQuotation.customerMobile)}</p>
+)}
+{Boolean(viewQuotation.address) && (
+  <p className="uppercase">
+    {String(viewQuotation.address)}
+  </p>
+)}
+                  </div>
+                  <div className="px-4 py-2.5">
+                    <p>
+                      <strong>Invoice No :</strong>{" "}
+                      {String(viewQuotation.quotationNo || "")}
+                    </p>
+                    <p className="mt-1">
+                      <strong>Invoice Date :</strong>{" "}
+                      {formatDateDMY(String(viewQuotation.quotationDate || ""))}
+                    </p>
                   </div>
                 </div>
-                <table className="w-full border-collapse border border-black text-left text-[11px]">
+
+                {/* Items table */}
+                <table className="w-full border-collapse text-left">
                   <thead>
-                    <tr className="border-b border-black">
-                      <th className="border-r border-black px-2 py-1">Sl</th>
-                      <th className="border-r border-black px-2 py-1">Item</th>
-                      <th className="border-r border-black px-2 py-1">Area</th>
-                      <th className="border-r border-black px-2 py-1">Qty</th>
-                      <th className="border-r border-black px-2 py-1">Rate</th>
-                      <th className="px-2 py-1 text-right">Net Price</th>
+                    <tr className="border-b border-black font-bold">
+                      <th className="border-r border-black px-2 py-1.5">
+                        SI No
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5">
+                        Item Name
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5">
+                        Item Description
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">
+                        Whole Sale Price
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">
+                        Unit Price
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">
+                        Total Area
+                      </th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">
+                        Qty
+                      </th>
+                      <th className="px-2 py-1.5 text-right">Net Price</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {((viewQuotation.items as Record<string, unknown>[]) || []).map((it, i) => (
-                      <tr key={i} className="border-b border-black">
-                        <td className="border-r border-black px-2 py-1">{i + 1}</td>
-                        <td className="border-r border-black px-2 py-1">{String(it.itemName || "-")}</td>
-                        <td className="border-r border-black px-2 py-1">{String(it.area ?? 0)}</td>
-                        <td className="border-r border-black px-2 py-1">{String(it.quantity ?? 1)}</td>
-                        <td className="border-r border-black px-2 py-1">{String(it.unitPrice ?? 0)}</td>
-                        <td className="px-2 py-1 text-right">{String(it.netPrice ?? 0)}</td>
+                    {(
+                      (viewQuotation.items as Record<string, unknown>[]) || []
+                    ).map((it, i) => (
+                      <tr key={i} className="align-top">
+                        <td className="border-r border-black px-2 py-1.5">
+                          {i + 1}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5 uppercase">
+                          {String(it.itemName || "-")}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5">
+                          {String(it.description || "")}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5 text-right">
+                          {String(it.wholeSalePrice ?? 0)}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5 text-right">
+                          {String(it.unitPrice ?? 0)}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5 text-right">
+                          {String(it.area ?? 0)}
+                        </td>
+                        <td className="border-r border-black px-2 py-1.5 text-right">
+                          {String(it.quantity ?? 1)}
+                        </td>
+                        <td className="px-2 py-1.5 text-right">
+                          {String(it.netPrice ?? 0)}
+                        </td>
                       </tr>
                     ))}
+                    {/* filler space like the printed sheet */}
+                    <tr>
+                      <td className="border-r border-black px-2 py-8" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td className="border-r border-black" />
+                      <td />
+                    </tr>
                   </tbody>
                 </table>
-                <div className="mt-3 text-right font-bold">
-                  Payable Amount: ₹ {String(viewQuotation.payableAmount ?? viewQuotation.grandTotal ?? 0)}
+
+                {/* Terms + Totals */}
+                <div className="grid grid-cols-2 border-t border-black">
+                  {/* Terms */}
+                  <div className="border-r border-black px-3 py-2">
+                    <p className="mb-1 font-bold">Terms &amp; Conditions:</p>
+                    <ol className="list-decimal space-y-0.5 pl-4 text-[10.5px]">
+                      <li>
+                        Receive your goods between 10 days from the delivery
+                        date.
+                      </li>
+                      <li>
+                        Check your goods before delivery, after deliver goods
+                        can not be changed.
+                      </li>
+                      <li>Order can not cancelled after placing.</li>
+                      <li>
+                        Advance and payment is not refundable, only can be
+                        adjusted.
+                      </li>
+                      <li>Delivery date is not fixed, it can be changed.</li>
+                    </ol>
+                  </div>
+
+                  {/* Totals */}
+                  <div className="text-[11px]">
+                    {[
+                      ["Total Amount", viewQuotation.grandTotal ?? 0],
+                      ["Discount (-)", viewQuotation.discount ?? 0],
+                      [
+                        "Shipping Charges(+)",
+                        viewQuotation.shippingCharge ?? 0,
+                      ],
+                      ["Extra Charges(+)", viewQuotation.extraCharge ?? 0],
+                    ].map(([label, val]) => (
+                      <div
+                        key={String(label)}
+                        className="flex justify-between border-b border-black px-3 py-1.5"
+                      >
+                        <span>{String(label)}</span>
+                        <span>{String(val)}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-b border-black px-3 py-1.5 font-bold">
+                      <span>Grand Total</span>
+                      <span>
+                        {String(
+                          viewQuotation.payableAmount ??
+                            viewQuotation.grandTotal ??
+                            0,
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between border-b border-black px-3 py-1.5">
+                      <span>Received Amount:</span>
+                      <span>{String(viewQuotation.receivedAmount ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between px-3 py-1.5">
+                      <span>Due Amount</span>
+                      <span>
+                        {String(
+                          viewQuotation.dueAmount ??
+                            viewQuotation.payableAmount ??
+                            viewQuotation.grandTotal ??
+                            0,
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Amount in words */}
+                <div className="border-t border-black px-3 py-2">
+                  <strong>Amount in Words :</strong>{" "}
+                  {String(viewQuotation.amountInWords || "")}
+                </div>
+
+                {/* Signatures */}
+                <div className="grid grid-cols-2 border-t border-black">
+                  <div className="flex flex-col items-center justify-end border-r border-black px-3 pb-3 pt-16">
+                    <span className="text-[11px]">
+                      Customer&apos;s Signature
+                    </span>
+                  </div>
+                  <div className="flex flex-col items-center justify-between px-3 pb-3 pt-2">
+                    <span className="text-[11px] font-bold">
+                      For MODERN ENTERPRISE
+                    </span>
+                    <span className="mt-12 text-[11px]">
+                      Authorized Signatory
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>
