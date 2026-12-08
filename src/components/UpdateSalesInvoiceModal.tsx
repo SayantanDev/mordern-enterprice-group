@@ -590,7 +590,7 @@ export default function UpdateSalesInvoiceModal({
                                 ])
                               }
                               title="Add row"
-                              className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-r from-[#d97706] to-[#dc2626] text-sm font-bold text-white shadow-xs hover:brightness-110"
                             >
                               +
                             </button>
@@ -699,7 +699,7 @@ export default function UpdateSalesInvoiceModal({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-add px-6"
                 >
                   {saving ? "Updating..." : "Update Invoice"}
                 </button>

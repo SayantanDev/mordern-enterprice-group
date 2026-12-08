@@ -214,58 +214,60 @@ export default function Navbar({ userName }: NavbarProps) {
   return (
     <header
       ref={navRef}
-      className="sticky top-0 z-30 border-b border-slate-200 bg-white"
+      className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 shadow-[0_1px_3px_rgba(15,23,42,0.04)] backdrop-blur-md"
     >
-      <div className="flex h-14 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="flex h-15 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
         {/* Left Logo */}
-        <Link href={homeHref} className="flex items-center gap-2.5">
+        <Link href={homeHref} className="flex items-center gap-2.5 transition-opacity hover:opacity-90">
           <BrandLogo size="md" />
         </Link>
 
         {/* Center Navigation (Desktop) */}
-        <nav className="hidden h-full items-center gap-1 lg:flex">
+        <nav className="hidden h-full items-center gap-1.5 lg:flex">
           {visibleMenus.map((menu) => {
             const isActive =
               pathname === `/section/${menu.key}` ||
               pathname.startsWith(`/section/${menu.key}/`);
             const isOpen = openMenu === menu.key;
 
+            const navBtnClass = isActive
+              ? "bg-gradient-to-r from-amber-500/14 via-amber-400/10 to-red-500/10 text-amber-950 font-semibold ring-1 ring-amber-500/35 shadow-[0_1px_2px_rgba(217,119,6,0.1)]"
+              : isOpen
+                ? "bg-slate-100/90 text-slate-900 font-medium"
+                : "text-slate-600 font-medium hover:bg-slate-100/75 hover:text-slate-900";
+
             if (menu.href && !menu.items) {
               return (
                 <Link
                   key={menu.key}
                   href={menu.href}
-                  className={`relative flex h-full items-center gap-1.5 px-3 text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? "text-[#6d3bd6]"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] tracking-[-0.01em] transition-all duration-150 ${navBtnClass}`}
                 >
-                  {menu.icon}
+                  <span className={isActive ? "text-amber-600" : "text-slate-400"}>
+                    {menu.icon}
+                  </span>
                   <span>{menu.label}</span>
                   {isActive && (
-                    <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-[#6d3bd6]" />
+                    <span className="absolute right-3 -bottom-[11px] left-3 h-[2.5px] rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-red-500" />
                   )}
                 </Link>
               );
             }
 
             return (
-              <div key={menu.key} className="relative h-full">
+              <div key={menu.key} className="relative flex h-full items-center">
                 <button
                   type="button"
                   onClick={() => setOpenMenu(isOpen ? null : menu.key)}
-                  className={`relative flex h-full items-center gap-1.5 px-3 text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? "text-[#6d3bd6]"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`relative flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] tracking-[-0.01em] transition-all duration-150 ${navBtnClass}`}
                 >
-                  {menu.icon}
+                  <span className={isActive ? "text-amber-600" : "text-slate-400"}>
+                    {menu.icon}
+                  </span>
                   <span>{menu.label}</span>
                   <svg
-                    className={`h-3.5 w-3.5 transition-transform ${
-                      isActive ? "text-[#6d3bd6]" : "text-slate-400"
+                    className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                      isActive ? "text-amber-600" : "text-slate-400"
                     } ${isOpen ? "rotate-180" : ""}`}
                     fill="none"
                     viewBox="0 0 24 24"
@@ -275,22 +277,32 @@ export default function Navbar({ userName }: NavbarProps) {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                   </svg>
                   {isActive && (
-                    <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-[#6d3bd6]" />
+                    <span className="absolute right-3 -bottom-[11px] left-3 h-[2.5px] rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-red-500" />
                   )}
                 </button>
 
                 {isOpen && menu.items && (
-                  <div className="absolute top-full left-0 mt-0.5 w-52 rounded-md border border-slate-200 bg-white py-1.5 shadow-lg">
-                    {menu.items.map((sub) => (
-                      <Link
-                        key={sub.label}
-                        href={sub.href}
-                        onClick={() => setOpenMenu(null)}
-                        className="block px-4 py-2 text-[13px] text-slate-700 hover:bg-slate-50 hover:text-[#6d3bd6]"
-                      >
-                        {sub.label}
-                      </Link>
-                    ))}
+                  <div className="absolute top-[calc(100%-4px)] left-0 w-56 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md">
+                    {menu.items.map((sub) => {
+                      const subActive = pathname === sub.href;
+                      return (
+                        <Link
+                          key={sub.label}
+                          href={sub.href}
+                          onClick={() => setOpenMenu(null)}
+                          className={`flex items-center justify-between rounded-lg px-3 py-2 text-[12.5px] transition-colors ${
+                            subActive
+                              ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-semibold text-amber-950"
+                              : "font-medium text-slate-700 hover:bg-slate-100/80 hover:text-slate-900"
+                          }`}
+                        >
+                          <span>{sub.label}</span>
+                          {subActive && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-amber-500 to-red-500" />
+                          )}
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -304,17 +316,17 @@ export default function Navbar({ userName }: NavbarProps) {
             <button
               type="button"
               onClick={() => setProfileOpen((prev) => !prev)}
-              className="flex items-center gap-2 rounded-full py-1 pr-2 pl-1 transition-colors hover:bg-slate-100"
+              className="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200/80 bg-slate-50/70 py-1 pr-2.5 pl-1 transition-all hover:border-slate-300 hover:bg-white hover:shadow-xs"
             >
               <div className="relative">
                 <BrandLogo size="sm" rounded />
                 <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
               </div>
-              <span className="hidden text-xs font-semibold tracking-wide text-slate-700 sm:inline">
+              <span className="hidden text-xs font-semibold tracking-wide text-slate-800 sm:inline">
                 {displayName}
               </span>
               {user?.role && (
-                <span className="hidden rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600 md:inline">
+                <span className="hidden rounded-md border border-amber-400/40 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 md:inline">
                   {user.role}
                 </span>
               )}
@@ -330,8 +342,8 @@ export default function Navbar({ userName }: NavbarProps) {
             </button>
 
             {profileOpen && (
-              <div className="absolute right-0 mt-1.5 w-56 rounded-md border border-slate-200 bg-white py-1.5 shadow-lg">
-                <div className="border-b border-slate-100 px-4 py-2">
+              <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md">
+                <div className="mb-1 border-b border-slate-100 px-3 py-2">
                   <p className="text-xs font-semibold text-slate-900">{displayName}</p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     @{user?.username || "-"} · {user?.role || "-"}
@@ -343,14 +355,14 @@ export default function Navbar({ userName }: NavbarProps) {
                     setProfileOpen(false);
                     setPwOpen(true);
                   }}
-                  className="block w-full px-4 py-2 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+                  className="block w-full rounded-lg px-3 py-2 text-left text-[12.5px] font-medium text-slate-700 transition-colors hover:bg-slate-100/80"
                 >
                   Change Password
                 </button>
                 <button
                   type="button"
                   onClick={logout}
-                  className="flex w-full items-center gap-2 px-4 py-2 text-left text-[13px] font-medium text-red-600 hover:bg-red-50"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-medium text-red-600 transition-colors hover:bg-red-50"
                 >
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -365,7 +377,7 @@ export default function Navbar({ userName }: NavbarProps) {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+            className="inline-flex items-center justify-center rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
             aria-label="Toggle navigation"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -393,13 +405,15 @@ export default function Navbar({ userName }: NavbarProps) {
                   key={menu.key}
                   href={defaultHref}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                     isActive
-                      ? "bg-[#6d3bd6]/10 text-[#6d3bd6]"
+                      ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-semibold text-amber-950 ring-1 ring-amber-500/30"
                       : "text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {menu.icon}
+                  <span className={isActive ? "text-amber-600" : "text-slate-400"}>
+                    {menu.icon}
+                  </span>
                   <span>{menu.label}</span>
                 </Link>
               );
@@ -412,13 +426,13 @@ export default function Navbar({ userName }: NavbarProps) {
       {pwOpen && (
         <div
           onClick={() => setPwOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-xl"
+            className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
             <h2 className="text-base font-bold text-slate-900">Change Password</h2>
             <p className="mt-0.5 text-xs text-slate-500">
@@ -426,12 +440,12 @@ export default function Navbar({ userName }: NavbarProps) {
             </p>
 
             {pwError && (
-              <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
                 {pwError}
               </div>
             )}
             {pwMessage && (
-              <div className="mt-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
                 {pwMessage}
               </div>
             )}
@@ -445,7 +459,7 @@ export default function Navbar({ userName }: NavbarProps) {
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-[#6d3bd6] focus:outline-none"
+                  className="input-premium w-full"
                 />
               </div>
               <div>
@@ -456,21 +470,21 @@ export default function Navbar({ userName }: NavbarProps) {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-[#6d3bd6] focus:outline-none"
+                  className="input-premium w-full"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setPwOpen(false)}
-                  className="rounded border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={pwSaving}
-                  className="rounded bg-[#6d3bd6] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#5c2ec2] disabled:opacity-60"
+                  className="btn-add"
                 >
                   {pwSaving ? "Saving..." : "Save Password"}
                 </button>

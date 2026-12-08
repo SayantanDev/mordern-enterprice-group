@@ -480,7 +480,7 @@ export default function SalesInvoicesPage() {
           onChange={(e) =>
             setSearchField(e.target.value as "invoiceNo" | "customer" | "staff")
           }
-          className="h-9 min-w-[155px] rounded border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 focus:border-[#6d3bd6] focus:outline-none"
+          className="input-premium min-w-[155px] font-medium text-slate-700"
         >
           <option value="invoiceNo">INVOICE NO</option>
           <option value="customer">CUSTOMER</option>
@@ -492,7 +492,7 @@ export default function SalesInvoicesPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
-          className="h-9 min-w-[220px] flex-1 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+          className="input-premium min-w-[220px] flex-1"
         />
 
         <input
@@ -504,7 +504,7 @@ export default function SalesInvoicesPage() {
           }}
           onChange={(e) => setDateFrom(e.target.value)}
           placeholder="DATE FROM"
-          className="h-9 w-36 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+          className="input-premium w-36 text-slate-700"
         />
 
         <input
@@ -516,12 +516,12 @@ export default function SalesInvoicesPage() {
           }}
           onChange={(e) => setDateTo(e.target.value)}
           placeholder="DATE TO"
-          className="h-9 w-36 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+          className="input-premium w-36 text-slate-700"
         />
 
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           <svg
             className="h-3.5 w-3.5"
@@ -828,7 +828,7 @@ export default function SalesInvoicesPage() {
                 setLimit(Number(e.target.value));
                 setPage(1);
               }}
-              className="h-8 rounded border border-slate-200 bg-white px-2 text-[12px] text-slate-700 focus:border-[#6d3bd6] focus:outline-none"
+              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[12px] text-slate-700 focus:border-amber-500 focus:outline-none"
             >
               <option value={10}>10</option>
               <option value={20}>20</option>
@@ -843,7 +843,7 @@ export default function SalesInvoicesPage() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="page-btn"
           >
             Previous
           </button>
@@ -868,11 +868,11 @@ export default function SalesInvoicesPage() {
                   type="button"
                   onClick={() => setPage(item)}
                   disabled={loading}
-                  className={`h-8 min-w-[32px] rounded border px-2.5 font-medium transition-colors ${
+                  className={
                     item === page
-                      ? "border-[#6d3bd6] bg-[#6d3bd6] text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
+                      ? "page-btn-active"
+                      : "page-btn min-w-[32px] px-2.5"
+                  }
                 >
                   {item}
                 </button>
@@ -883,7 +883,7 @@ export default function SalesInvoicesPage() {
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="page-btn"
           >
             Next
           </button>
@@ -1147,7 +1147,7 @@ export default function SalesInvoicesPage() {
                   type="button"
                   onClick={handleSubmitStatusModal}
                   disabled={statusSubmitting || statusModalLoading}
-                  className="rounded bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-add px-6"
                 >
                   {statusSubmitting ? "Submitting..." : "Submit"}
                 </button>

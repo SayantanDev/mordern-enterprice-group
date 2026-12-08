@@ -160,9 +160,9 @@ export default function PayNowModal({
   >
     {/* Header */}
     <div className="relative flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
-      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#2563eb] via-blue-500 to-cyan-400" />
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-amber-500 via-orange-500 to-red-600" />
       <div className="flex items-center gap-2.5">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-[#2563eb]">
+        <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-400/40 bg-neutral-900 text-amber-300">
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
           </svg>
@@ -222,7 +222,7 @@ export default function PayNowModal({
             type="date"
             value={paymentDate}
             onChange={(e) => setPaymentDate(e.target.value)}
-            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
           />
         </div>
 
@@ -235,7 +235,7 @@ export default function PayNowModal({
               step="any"
               value={payAmount}
               onChange={(e) => setPayAmount(Number(e.target.value))}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
           </div>
           <div>
@@ -243,7 +243,7 @@ export default function PayNowModal({
             <select
               value={mode}
               onChange={(e) => setMode(e.target.value)}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             >
               {PAYMENT_MODE_OPTIONS.map((m) => (
                 <option key={m} value={m}>{m}</option>
@@ -261,7 +261,7 @@ export default function PayNowModal({
               value={txnNo}
               onChange={(e) => setTxnNo(e.target.value)}
               placeholder="TXN NO"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
           </div>
           <div>
@@ -271,7 +271,7 @@ export default function PayNowModal({
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="CUSTOMER NAME"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
           </div>
         </div>
@@ -283,7 +283,7 @@ export default function PayNowModal({
             <select
               value={applyDiscount}
               onChange={(e) => setApplyDiscount(e.target.value as "NO" | "YES")}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             >
               <option value="NO">NO</option>
               <option value="YES">YES</option>
@@ -301,7 +301,7 @@ export default function PayNowModal({
               className={`h-9 w-full rounded-lg border px-3 text-[12.5px] placeholder:text-slate-400 transition focus:outline-none ${
                 applyDiscount === "NO"
                   ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                  : "border-slate-200 bg-slate-50 text-slate-800 focus:border-[#2563eb] focus:bg-white focus:ring-2 focus:ring-blue-500/20"
+                  : "border-slate-200 bg-slate-50 text-slate-800 focus:border-amber-500 focus:bg-white focus:ring-2 focus:ring-amber-500/20"
               }`}
             />
           </div>
@@ -315,7 +315,7 @@ export default function PayNowModal({
             value={remarks}
             onChange={(e) => setRemarks(e.target.value)}
             placeholder="PAYMENT REMARKS"
-            className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="w-full resize-none rounded-lg border border-slate-200 bg-slate-50 p-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
           />
         </div>
       </div>
@@ -332,7 +332,7 @@ export default function PayNowModal({
         <button
           type="submit"
           disabled={submitting}
-          className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#2563eb] to-blue-600 text-xs font-semibold text-white shadow-sm shadow-blue-500/30 transition-all hover:from-blue-700 hover:to-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn-add h-10 flex-1"
         >
           {submitting ? (
             <>

@@ -125,7 +125,7 @@ export default function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Enter your username"
-              className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:ring-2 focus:ring-[#6d3bd6]/20 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
             />
           </div>
 
@@ -144,7 +144,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="w-full rounded-md border border-slate-300 bg-white py-2.5 pr-16 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:ring-2 focus:ring-[#6d3bd6]/20 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pr-16 pl-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 focus:outline-none"
               />
               <button
                 type="button"
@@ -162,7 +162,7 @@ export default function LoginPage() {
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-[#6d3bd6] focus:ring-[#6d3bd6]"
+                className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
               />
               Keep me signed in (7 days)
             </label>
@@ -171,7 +171,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="mt-2 flex w-full items-center justify-center rounded-md bg-[#6d3bd6] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5c2ec2] disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-add mt-2 h-10 w-full text-sm"
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>

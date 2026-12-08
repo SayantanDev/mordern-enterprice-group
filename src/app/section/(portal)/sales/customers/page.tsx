@@ -213,9 +213,11 @@ export default function ListCustomersPage() {
         </h1>
         <Link
           href="/section/sales/customers/new"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-xs font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-add"
         >
-          <span>+</span>
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
           <span>Add Customers</span>
         </Link>
       </div>
@@ -228,7 +230,7 @@ export default function ListCustomersPage() {
         <select
           value={searchField}
           onChange={(e) => setSearchField(e.target.value as "name" | "mobile")}
-          className="h-9 min-w-[180px] rounded border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 focus:border-[#2563eb] focus:outline-none"
+          className="input-premium min-w-[180px] font-medium text-slate-700"
         >
           <option value="name">CUSTOMER NAME</option>
           <option value="mobile">MOBILE NUMBER</option>
@@ -239,12 +241,12 @@ export default function ListCustomersPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
-          className="h-9 min-w-[240px] max-w-sm flex-1 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+          className="input-premium min-w-[240px] max-w-sm flex-1"
         />
 
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -382,7 +384,7 @@ export default function ListCustomersPage() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Previous
           </button>
@@ -403,11 +405,11 @@ export default function ListCustomersPage() {
                   key={item}
                   type="button"
                   onClick={() => setPage(item)}
-                  className={`h-8 min-w-[32px] rounded border px-2.5 font-medium ${
+                  className={
                     item === page
-                      ? "border-[#2563eb] bg-[#2563eb] text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
+                      ? "page-btn-active"
+                      : "page-btn min-w-[32px] px-2.5"
+                  }
                 >
                   {item}
                 </button>
@@ -417,7 +419,7 @@ export default function ListCustomersPage() {
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Next
           </button>
@@ -519,7 +521,7 @@ export default function ListCustomersPage() {
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="rounded bg-[#2563eb] px-5 py-2 font-semibold text-white hover:bg-blue-700"
+                  className="btn-add px-5"
                 >
                   {editSaving ? "Saving..." : "Save"}
                 </button>

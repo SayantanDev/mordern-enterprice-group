@@ -196,7 +196,7 @@ export default function AssignStaffModal({
           <div ref={pickerRef} className="relative">
             <div
               onClick={() => !loading && setDropdownOpen((prev) => !prev)}
-              className="flex min-h-[40px] w-full cursor-pointer flex-wrap items-center gap-1.5 rounded border border-slate-200 bg-white px-2.5 py-1.5 focus-within:border-[#2563eb]"
+              className="flex min-h-[40px] w-full cursor-pointer flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 focus-within:border-amber-500"
             >
               {loading ? (
                 <span className="text-xs text-slate-400">Loading staff...</span>
@@ -206,7 +206,7 @@ export default function AssignStaffModal({
                 selectedStaff.map((s) => (
                   <span
                     key={s._id}
-                    className="inline-flex items-center gap-1.5 rounded-sm bg-[#3b82f6] px-2.5 py-1 text-[11px] font-medium text-white"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-amber-200"
                   >
                     <button
                       type="button"
@@ -245,7 +245,7 @@ export default function AssignStaffModal({
                         onClick={() => toggleStaff(option)}
                         className={`block w-full px-3 py-2 text-left text-xs transition-colors ${
                           isSelected
-                            ? "bg-[#3b82f6] font-medium text-white"
+                            ? "bg-amber-50 font-semibold text-amber-950"
                             : "text-slate-700 hover:bg-slate-100"
                         }`}
                       >
@@ -263,7 +263,7 @@ export default function AssignStaffModal({
             <button
               type="submit"
               disabled={submitting || loading}
-              className="rounded bg-[#2563eb] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="btn-add px-6"
             >
               {submitting ? "Submitting..." : "Submit"}
             </button>
