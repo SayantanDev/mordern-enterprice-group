@@ -146,17 +146,39 @@ export const invoices = {
 // ================= Payments in =================
 export const payments = crud(M.SalesPayment, {
   search: ['invoiceNo', 'customerName', 'txnNo', 'receivedByName'],
-  filters: ['invoice', 'customer', 'mode', 'receivedBy'],
+  filters: ['invoice', 'customer', 'mode', 'receivedBy', 'isManual'],
   dateField: 'paymentDate',
   sort: { paymentDate: -1, _id: -1 },
   populate: { path: 'invoice', select: 'invoiceNo payableAmount dueAmount' },
   prepare: async (body, ctx, existing) => {
+    const isManual = Boolean(body.isManual ?? existing?.isManual);
+    const amount = Number(body.amount ?? existing?.amount);
+    if (!(amount > 0)) throw bad('amount must be > 0');
+
+    if (isManual) {
+      const custId = Number(body.customer || existing?.customer);
+      const cust = await M.Customer.findById(custId);
+      if (!cust) throw bad('customer is required and must exist');
+      Object.assign(body, {
+        isManual: true,
+        customer: cust._id,
+        customerName: body.customerName || cust.name,
+        totalAmount: amount,
+      });
+      if (!existing) {
+        Object.assign(body, {
+          receivedBy: ctx.user?._id,
+          receivedByName: ctx.user?.fullName,
+          paymentDate: body.paymentDate || new Date(),
+        });
+      }
+      return body;
+    }
+
     const invId = Number(body.invoice || existing?.invoice);
     const inv = await M.SalesInvoice.findById(invId);
     if (!inv) throw bad('invoice is required and must exist');
     if (inv.isCancel) throw bad('Invoice is cancelled');
-    const amount = Number(body.amount ?? existing?.amount);
-    if (!(amount > 0)) throw bad('amount must be > 0');
     const disc = Number(body.discountApplied ?? existing?.discountApplied ?? 0);
     const allowed = round2(inv.dueAmount + (existing ? existing.amount + (existing.discountApplied || 0) : 0));
     if (amount + disc > allowed + 0.001) throw bad(`Amount exceeds due (${allowed})`);
@@ -178,8 +200,10 @@ export const payments = crud(M.SalesPayment, {
     return body;
   },
   afterSave: async (doc, _ctx, before) => {
-    await sync(await M.SalesInvoice.findById(doc.invoice));
-    if (before && before.invoice !== doc.invoice) await sync(await M.SalesInvoice.findById(before.invoice));
+    if (doc.invoice) await sync(await M.SalesInvoice.findById(doc.invoice));
+    if (before && before.invoice && before.invoice !== doc.invoice) {
+      await sync(await M.SalesInvoice.findById(before.invoice));
+    }
   },
 });
 
@@ -256,6 +280,7 @@ const baseQuotations = crud(M.SalesQuotation, {
     { path: 'customer', select: 'name mobile' },
     { path: 'referredBy', select: 'name mobile' },
     { path: 'salesInvoice', select: 'invoiceNo' },
+    { path: 'addedBy', select: 'fullName username' },
   ],
   prepare: async (body, ctx, existing) => {
     if (existing?.salesInvoice) throw bad('Quotation already converted to an invoice');

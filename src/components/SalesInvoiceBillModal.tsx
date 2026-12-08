@@ -1,0 +1,559 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import BrandLogo from "./BrandLogo";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface BillLine {
+  _id?: string;
+  itemName?: string;
+  cuttingSize?: string;
+  description?: string;
+  area?: number;
+  quantity?: number;
+  unitPrice?: number;
+  wholesalePrice?: number;
+  netPrice?: number;
+}
+
+interface BillInvoice {
+  _id: number | string;
+  invoiceNo?: string;
+  invoiceDate?: string;
+  customerName?: string;
+  customerMobile?: string;
+  address?: string;
+  items?: BillLine[];
+  grandTotal?: number;
+  discount?: number;
+  shippingCharge?: number;
+  extraCharge?: number;
+  payableAmount?: number;
+  dueAmount?: number;
+  isCancel?: boolean;
+}
+
+interface CompanyInfo {
+  name?: string;
+  address?: string;
+  mobile?: string;
+  phone?: string;
+  email?: string;
+}
+
+interface SalesInvoiceBillModalProps {
+  invoiceId: string | null;
+  initialStaffMode?: boolean;
+  onClose: () => void;
+  onCancelled: () => void;
+  onToast: (msg: string) => void;
+}
+
+function numberToWords(num: number): string {
+  const n = Math.floor(Math.abs(num));
+  if (n === 0) return "Zero";
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = [
+    "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+  ];
+
+  function convertChunk(val: number): string {
+    if (val === 0) return "";
+    if (val < 20) return ones[val];
+    if (val < 100) {
+      return tens[Math.floor(val / 10)] + (val % 10 ? ` ${ones[val % 10]}` : "");
+    }
+    return (
+      ones[Math.floor(val / 100)] +
+      " Hundred" +
+      (val % 100 ? ` ${convertChunk(val % 100)}` : "")
+    );
+  }
+
+  // Indian numbering system (Crore, Lakh, Thousand, Hundred)
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10000000);
+  const lakh = Math.floor((n % 10000000) / 100000);
+  const thousand = Math.floor((n % 100000) / 1000);
+  const rest = n % 1000;
+
+  if (crore) parts.push(`${convertChunk(crore)} Crore`);
+  if (lakh) parts.push(`${convertChunk(lakh)} Lakh`);
+  if (thousand) parts.push(`${convertChunk(thousand)} Thousand`);
+  if (rest) parts.push(convertChunk(rest));
+
+  return parts.join(" ").trim();
+}
+
+function formatBillDate(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+}
+
+export default function SalesInvoiceBillModal({
+  invoiceId,
+  initialStaffMode = false,
+  onClose,
+  onCancelled,
+  onToast,
+}: SalesInvoiceBillModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [invoice, setInvoice] = useState<BillInvoice | null>(null);
+  const [company, setCompany] = useState<CompanyInfo>({
+    name: "MODERN ENTERPRISE",
+    address: "OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01",
+    phone: "9832690777, 9932073782",
+    email: "MODERNENTERPRISESLG@GMAIL.COM",
+  });
+  const [staffMode, setStaffMode] = useState(false);
+
+  useEffect(() => {
+    if (!invoiceId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [invoiceId, onClose]);
+
+  useEffect(() => {
+    if (!invoiceId) return;
+    let active = true;
+
+    async function loadBill() {
+      setLoading(true);
+      setError(null);
+      setStaffMode(initialStaffMode);
+      try {
+        const headers = getClientAuthHeaders();
+        const [invRes, compRes] = await Promise.all([
+          fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
+          fetch("/api/company", { headers }),
+        ]);
+
+        const invJson = await invRes.json();
+        if (!invRes.ok) {
+          throw new Error(invJson.error || "Failed to load invoice bill");
+        }
+        const compJson = compRes.ok ? await compRes.json() : null;
+
+        if (!active) return;
+        setInvoice(invJson);
+        if (compJson && (compJson.name || compJson.address)) {
+          setCompany((prev) => ({
+            name: compJson.name || prev.name,
+            address: compJson.address || prev.address,
+            phone: compJson.mobile || compJson.phone || prev.phone,
+            email: compJson.email || prev.email,
+          }));
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load invoice bill");
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadBill();
+    return () => {
+      active = false;
+    };
+  }, [invoiceId, initialStaffMode]);
+
+  if (!invoiceId) return null;
+
+  async function triggerPrint(isStaff: boolean) {
+    if (!invoiceId) return;
+    setStaffMode(isStaff);
+    try {
+      await fetch(`/api/sales-invoices/${invoiceId}/print`, {
+        method: "POST",
+        headers: getClientAuthHeaders(),
+      });
+    } catch {
+      // Non-blocking: still allow browser print
+    }
+    setTimeout(() => {
+      window.print();
+    }, 60);
+  }
+
+  async function handleCancelInvoice() {
+    if (!invoiceId || !invoice) return;
+    const confirmed = window.confirm(
+      `Are you sure you want to cancel invoice ${invoice.invoiceNo}?`
+    );
+    if (!confirmed) return;
+
+    setCancelling(true);
+    try {
+      const res = await fetch(`/api/sales-invoices/${invoiceId}/cancel`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getClientAuthHeaders(),
+        },
+        body: JSON.stringify({ cancel: true }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(json.error || "Failed to cancel invoice");
+      }
+      onToast(`Invoice ${invoice.invoiceNo} cancelled`);
+      onCancelled();
+      onClose();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Cancel failed");
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  const grandTotal = Number(invoice?.grandTotal ?? 0);
+  const discount = Number(invoice?.discount ?? 0);
+  const shippingCharge = Number(invoice?.shippingCharge ?? 0);
+  const extraCharge = Number(invoice?.extraCharge ?? 0);
+  const payableAmount = Number(invoice?.payableAmount ?? grandTotal);
+  const dueAmount = Number(invoice?.dueAmount ?? 0);
+  const receivedAmount = Math.max(0, payableAmount - dueAmount);
+  const lines = invoice?.items || [];
+
+  return (
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-[1px] sm:p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bill-modal-title"
+        className="flex max-h-[95vh] w-full max-w-[95vw] flex-col rounded-none bg-white shadow-2xl xl:max-w-[1280px]"
+      >
+        {/* Top Modal Header */}
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-3.5">
+          <h2 id="bill-modal-title" className="text-lg font-bold text-slate-900">
+            Sales Invoice
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          >
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="overflow-y-auto px-6 py-4">
+          {/* Action Buttons Bar */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={loading || !invoice}
+                onClick={() => triggerPrint(false)}
+                className="inline-flex items-center gap-1.5 rounded bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Print Normal
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || !invoice}
+                onClick={() => triggerPrint(true)}
+                className="inline-flex items-center gap-1.5 rounded bg-[#0ea5b7] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-700 disabled:opacity-50"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                Print Staff
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={loading || cancelling || !invoice || invoice.isCancel}
+              onClick={handleCancelInvoice}
+              className="inline-flex items-center gap-1.5 rounded bg-[#dc2626] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span>×</span>
+              <span>
+                {invoice?.isCancel
+                  ? "Cancelled"
+                  : cancelling
+                    ? "Cancelling..."
+                    : "Cancel Invoice"}
+              </span>
+            </button>
+          </div>
+
+          {error && (
+            <div className="mb-4 rounded border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
+              {error}
+            </div>
+          )}
+
+          {loading ? (
+            <div className="py-16 text-center text-sm text-slate-500">
+              Loading invoice bill...
+            </div>
+          ) : invoice ? (
+            /* Printable Bill Container */
+            <div id="invoice-print-area" className="bg-white text-black">
+              <div className="border border-black">
+                {/* Company Header */}
+                <div className="relative flex items-center justify-center border-b border-black px-4 py-3">
+                  <div className="absolute left-12 hidden sm:block">
+                    <BrandLogo size="lg" />
+                  </div>
+                  <div className="text-center">
+                    <h3 className="text-base font-bold uppercase tracking-wide">
+                      {company.name}
+                    </h3>
+                    {company.address && (
+                      <p className="mt-0.5 text-[10px] uppercase">
+                        {company.address}
+                      </p>
+                    )}
+                    <p className="mt-0.5 text-[10px]">
+                      {company.phone ? `Phone No : ${company.phone}` : ""}
+                      {company.phone && company.email ? " " : ""}
+                      {company.email ? `Email :${company.email}` : ""}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Buyer & Invoice Meta */}
+                <div className="grid grid-cols-1 border-b border-black md:grid-cols-12">
+                  <div className="border-b border-black px-3 py-2 text-[11px] md:col-span-6 md:border-r md:border-b-0">
+                    <div className="font-bold">Buyer&apos;s Name and Address</div>
+                    <div className="mt-2 font-medium uppercase">
+                      {invoice.customerName || "CASH"}
+                    </div>
+                    {invoice.customerMobile && (
+                      <div className="mt-0.5">
+                        Phone No :- {invoice.customerMobile}
+                      </div>
+                    )}
+                    {invoice.address && (
+                      <div className="mt-0.5">{invoice.address}</div>
+                    )}
+                  </div>
+
+                  <div className="md:col-span-6">
+                    <div className="border-b border-black px-3 py-2 text-[11px]">
+                      <span className="font-bold">Invoice No : </span>
+                      <span>{invoice.invoiceNo}</span>
+                      <span className="ml-4 font-bold">Invoice Date : </span>
+                      <span>{formatBillDate(invoice.invoiceDate)}</span>
+                    </div>
+                    <div className="h-8 px-3 py-1.5 text-[11px]">
+                      {staffMode && (
+                        <span className="font-semibold uppercase text-slate-600">
+                          STAFF COPY
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-[11px]">
+                    <thead>
+                      <tr className="border-b border-black">
+                        <th className="w-14 border-r border-black px-2 py-1.5 font-semibold">
+                          Sl No
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5 font-semibold">
+                          Item Name
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5 font-semibold">
+                          Item Description
+                        </th>
+                        {!staffMode && (
+                          <th className="w-28 border-r border-black px-2 py-1.5 font-semibold">
+                            Whole Sale Price
+                          </th>
+                        )}
+                        {!staffMode && (
+                          <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
+                            Unit Price
+                          </th>
+                        )}
+                        <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
+                          Total Area
+                        </th>
+                        <th className="w-16 border-r border-black px-2 py-1.5 font-semibold">
+                          Qty
+                        </th>
+                        {!staffMode && (
+                          <th className="w-24 px-2 py-1.5 text-right font-semibold">
+                            Net Price
+                          </th>
+                        )}
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {lines.map((line, idx) => (
+                        <tr key={line._id || idx} className="align-top">
+                          <td className="border-r border-black px-2 py-2">
+                            {idx + 1}
+                          </td>
+                          <td className="border-r border-black px-2 py-2">
+                            <div className="font-bold uppercase">
+                              {line.itemName || "-"}
+                            </div>
+                            {line.cuttingSize && (
+                              <div className="mt-0.5 text-[10px]">
+                                {line.cuttingSize}
+                              </div>
+                            )}
+                          </td>
+                          <td className="border-r border-black px-2 py-2">
+                            {line.description || ""}
+                          </td>
+                          {!staffMode && (
+                            <td className="border-r border-black px-2 py-2">
+                              {line.wholesalePrice ?? 0}
+                            </td>
+                          )}
+                          {!staffMode && (
+                            <td className="border-r border-black px-2 py-2">
+                              {line.unitPrice ?? 0}
+                            </td>
+                          )}
+                          <td className="border-r border-black px-2 py-2">
+                            {line.area ?? 0}
+                          </td>
+                          <td className="border-r border-black px-2 py-2">
+                            {line.quantity ?? 1}
+                          </td>
+                          {!staffMode && (
+                            <td className="px-2 py-2 text-right font-medium">
+                              {line.netPrice ?? 0}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+
+                      {/* Vertical spacer row to match tall bill layout */}
+                      <tr className="h-24 print:h-12">
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        {!staffMode && <td className="border-r border-black" />}
+                        {!staffMode && <td className="border-r border-black" />}
+                        <td className="border-r border-black" />
+                        <td className="border-r border-black" />
+                        {!staffMode && <td />}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Terms & Totals Section */}
+                <div className="grid grid-cols-1 border-t border-black md:grid-cols-12">
+                  <div className="border-b border-black px-3 py-2 text-[10.5px] md:col-span-6 md:border-r md:border-b-0">
+                    <div className="font-bold">Terms &amp; Conditions:</div>
+                    <ol className="mt-1 space-y-0.5 text-[10px] leading-snug">
+                      <li>1. Receive your goods between 10days from the delivery date.</li>
+                      <li>2. Check your goods before delivery, after deliver goods can not be changed.</li>
+                      <li>3. Order can not cancelled after placing.</li>
+                      <li>4. Advance and payment is not refundable, only can be adjusted.</li>
+                      <li>5. Delivery date is not fixed, it can be changed.</li>
+                    </ol>
+                  </div>
+
+                  {!staffMode ? (
+                    <div className="text-[11px] md:col-span-6">
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                        <span className="font-bold">Total Amount</span>
+                        <span>{grandTotal}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                        <span>Discount (-)</span>
+                        <span>{discount}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                        <span>Shipping Charges(+)</span>
+                        <span>{shippingCharge}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                        <span>Extra Charges(+)</span>
+                        <span>{extraCharge}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1 font-bold">
+                        <span>Grand Total</span>
+                        <span>{payableAmount}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                        <span>Received Amount:</span>
+                        <span>{receivedAmount}</span>
+                      </div>
+                      <div className="flex items-center justify-between px-3 py-1">
+                        <span>Due Amount</span>
+                        <span>{dueAmount}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center p-4 text-xs font-semibold uppercase text-slate-500 md:col-span-6">
+                      Staff Copy — Prices Hidden
+                    </div>
+                  )}
+                </div>
+
+                {/* Amount in Words */}
+                {!staffMode && (
+                  <div className="border-t border-black px-3 py-1.5 text-[11px]">
+                    <span className="font-bold">Amount in Words : </span>
+                    <span>{numberToWords(payableAmount)} Only</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Signature Box */}
+              <div className="mt-3 grid grid-cols-2 border border-black text-[11px] print:mt-2">
+                <div className="flex h-20 items-end justify-center border-r border-black pb-2 print:h-16">
+                  <span>Customer&apos;s Signature</span>
+                </div>
+                <div className="flex h-20 flex-col items-center justify-between py-2 print:h-16">
+                  <span className="font-bold">
+                    For {company.name || "Modern Enterprise"}
+                  </span>
+                  <span>Authorized Signatory</span>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

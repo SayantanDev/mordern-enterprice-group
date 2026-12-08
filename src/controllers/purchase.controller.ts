@@ -19,6 +19,7 @@ const baseInvoices = crud(M.PurchaseInvoice, {
   populate: [
     { path: 'supplier', select: 'name mobile balance' },
     { path: 'items.item', select: 'name' },
+    { path: 'addedBy', select: 'fullName username' },
   ],
   prepare: async (body, ctx, existing) => {
     const supplierId = Number(body.supplier || existing?.supplier);

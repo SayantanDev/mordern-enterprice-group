@@ -1,0 +1,636 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface CustomerOption {
+  _id: number;
+  name: string;
+  mobile?: string;
+  address?: string;
+  gstNo?: string;
+}
+
+interface ReferredByOption {
+  _id: number;
+  name: string;
+  mobile?: string;
+}
+
+interface CatalogItem {
+  _id: number;
+  name: string;
+  uom?: string;
+  salePrice?: number;
+  wholesalePrice?: number;
+}
+
+interface QuotationLine {
+  item?: number;
+  itemName: string;
+  cuttingSize: string;
+  description: string;
+  height: number;
+  width: number;
+  area: number;
+  quantity: number;
+  uom: string;
+  unitPrice: number;
+  wholesalePrice: number;
+  netPrice: number;
+}
+
+function round2(n: number): number {
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
+  const height = Number(line.height) || 0;
+  const width = Number(line.width) || 0;
+  const area =
+    recalcArea && height > 0 && width > 0
+      ? round2((height * width) / 144)
+      : Number(line.area) || 0;
+  const quantity = Number(line.quantity) || 0;
+  const unitPrice = Number(line.unitPrice) || 0;
+  const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
+  return { ...line, height, width, area, quantity, unitPrice, netPrice };
+}
+
+function emptyLine(): QuotationLine {
+  return {
+    itemName: "",
+    cuttingSize: "",
+    description: "",
+    height: 0,
+    width: 0,
+    area: 0,
+    quantity: 1,
+    uom: "",
+    unitPrice: 0,
+    wholesalePrice: 0,
+    netPrice: 0,
+  };
+}
+
+const DEFAULT_BODY =
+  "GOOD DAY. WITH REFERENCE TO THE ENQUIRY, WE DO HEREBY SUBMIT OUR PROPOSAL AS FOLLOWING AND PLEASE DO REVERT BACK AT THE EARLIEST.";
+const DEFAULT_TERMS =
+  "1. MINIMUM 50% AMOUNT ACCEPTABLE FOR ORDER CONFIRMATION AND THE REST BALANCE PAY BEFORE DELIVERY.\n2. GST WILL BE EXTRA AS APPLICABLE AT THE TIME OF INVOICE.\n3. TRANSPORTATION CHARGES ARE NOT INCLUDED IN THE ABOVE PRICE.\n4. DELIVERY AT CUSTOMER OWN RISK.";
+
+export default function AddSalesQuotationPage() {
+  const router = useRouter();
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
+  const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+
+  const [referredById, setReferredById] = useState("");
+  const [customerId, setCustomerId] = useState("");
+  const [contact, setContact] = useState("");
+  const [gstNo, setGstNo] = useState("");
+  const [address, setAddress] = useState("");
+  const [quotationDate, setQuotationDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [quotationBody, setQuotationBody] = useState(DEFAULT_BODY);
+  const [quotationTerms, setQuotationTerms] = useState(DEFAULT_TERMS);
+
+  const [lines, setLines] = useState<QuotationLine[]>([emptyLine()]);
+  const [discount, setDiscount] = useState(0);
+  const [shippingCharge, setShippingCharge] = useState(0);
+  const [extraCharge, setExtraCharge] = useState(0);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const now = new Date();
+    const plus7 = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    setQuotationDate(fmt(now));
+    setDueDate(fmt(plus7));
+
+    const headers = getClientAuthHeaders();
+    Promise.all([
+      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/items?limit=all&fields=name,uom,salePrice,wholesalePrice", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+    ])
+      .then(([custJson, refJson, itemJson]) => {
+        setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
+        setReferrers(Array.isArray(refJson.data) ? refJson.data : []);
+        setCatalogItems(Array.isArray(itemJson.data) ? itemJson.data : []);
+      })
+      .catch(() => {});
+  }, []);
+
+  function handleCustomerChange(val: string) {
+    setCustomerId(val);
+    const found = customers.find((c) => String(c._id) === val);
+    if (found) {
+      setContact(found.mobile || "");
+      setAddress(found.address || "");
+      setGstNo(found.gstNo || "");
+    }
+  }
+
+  function updateLine(idx: number, patch: Partial<QuotationLine>, recalcArea = false) {
+    setLines((prev) =>
+      prev.map((l, i) => (i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l))
+    );
+  }
+
+  function handleItemSelect(idx: number, itemName: string) {
+    const found = catalogItems.find((c) => c.name === itemName);
+    if (found) {
+      updateLine(idx, {
+        item: found._id,
+        itemName: found.name,
+        uom: found.uom || "",
+        unitPrice: Number(found.salePrice) || 0,
+        wholesalePrice: Number(found.wholesalePrice) || 0,
+      });
+    } else {
+      updateLine(idx, { item: undefined, itemName });
+    }
+  }
+
+  const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
+  const payableAmount = round2(grandTotal - discount + shippingCharge + extraCharge);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!customerId) {
+      setError("Please select a Customer.");
+      return;
+    }
+    if (lines.every((l) => !l.itemName && !l.item)) {
+      setError("Please select at least one Item.");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const refObj = referrers.find((r) => String(r._id) === referredById);
+      const custObj = customers.find((c) => String(c._id) === customerId);
+
+      const payload = {
+        ...(referredById ? { referredBy: Number(referredById), referredByName: refObj?.name } : {}),
+        customer: Number(customerId),
+        customerName: custObj?.name,
+        customerMobile: contact.trim(),
+        gstNo: gstNo.trim(),
+        address: address.trim(),
+        quotationDate: quotationDate || undefined,
+        dueDate: dueDate || undefined,
+        body: quotationBody,
+        terms: quotationTerms,
+        discount: Number(discount) || 0,
+        shippingCharge: Number(shippingCharge) || 0,
+        extraCharge: Number(extraCharge) || 0,
+        items: lines
+          .filter((l) => l.itemName || l.item)
+          .map((l) => ({
+            ...(l.item ? { item: l.item } : {}),
+            itemName: l.itemName,
+            cuttingSize: l.cuttingSize,
+            description: l.description,
+            height: Number(l.height) || 0,
+            width: Number(l.width) || 0,
+            area: Number(l.area) || 0,
+            quantity: Number(l.quantity) || 1,
+            uom: l.uom,
+            unitPrice: Number(l.unitPrice) || 0,
+            wholesalePrice: Number(l.wholesalePrice) || 0,
+          })),
+      };
+
+      const res = await fetch("/api/sales-quotations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getClientAuthHeaders(),
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json.error || "Failed to create quotation");
+
+      router.push("/section/sales/quotations");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create quotation");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="bg-white px-5 py-6 sm:px-8">
+      <h1 className="mb-6 text-[22px] font-bold tracking-tight text-slate-900">
+        Add Sales Quotation
+      </h1>
+
+      {error && (
+        <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Top Form Grid */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 lg:grid-cols-12">
+          {/* Referred By */}
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Referred By
+            </label>
+            <select
+              value={referredById}
+              onChange={(e) => setReferredById(e.target.value)}
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            >
+              <option value="">SELECT REFERRED BY</option>
+              {referrers.map((r) => (
+                <option key={r._id} value={String(r._id)}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="hidden lg:col-span-6 lg:block" />
+
+          {/* Customer */}
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Customer <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={customerId}
+              onChange={(e) => handleCustomerChange(e.target.value)}
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            >
+              <option value="">SELECT CUSTOMER</option>
+              {customers.map((c) => (
+                <option key={c._id} value={String(c._id)}>
+                  {c.name}
+                  {c.mobile ? ` (${c.mobile})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Contact & GST NO */}
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Contact
+            </label>
+            <input
+              type="text"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="CUSTOMER CONTACT"
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              GST NO.
+            </label>
+            <input
+              type="text"
+              value={gstNo}
+              onChange={(e) => setGstNo(e.target.value)}
+              placeholder="GST NO."
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+
+          {/* Address, Quotation Date, Due Date */}
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Address
+            </label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="ADDRESS"
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Quotation Date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              value={quotationDate}
+              onChange={(e) => setQuotationDate(e.target.value)}
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+              Due Date <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+
+          {/* Quotation Body & Terms */}
+          <div className="grid grid-cols-12 items-start gap-3 lg:col-span-6">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
+              Quotation Body
+            </label>
+            <textarea
+              rows={4}
+              value={quotationBody}
+              onChange={(e) => setQuotationBody(e.target.value)}
+              className="col-span-8 rounded border border-slate-200 bg-white p-2.5 text-[11.5px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+          <div className="grid grid-cols-12 items-start gap-3 lg:col-span-6">
+            <label className="col-span-3 pt-2 text-[12px] font-medium text-slate-700">
+              Quotation Terms
+            </label>
+            <textarea
+              rows={4}
+              value={quotationTerms}
+              onChange={(e) => setQuotationTerms(e.target.value)}
+              className="col-span-9 rounded border border-slate-200 bg-white p-2.5 text-[11.5px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Items Table */}
+        <div className="overflow-x-auto border border-slate-200">
+          <table className="w-full min-w-[1060px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
+                <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                  ITEM NAME <span className="text-red-500">*</span>
+                </th>
+                <th className="w-36 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                  CUTTING SIZE /IMEI NO
+                </th>
+                <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">
+                  DESCRIPTION
+                </th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                  HEIGHT
+                </th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                  WIDTH
+                </th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                  AREA
+                </th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                  QTY
+                </th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
+                  UOM
+                </th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
+                  UNIT PRICE
+                </th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
+                  WHOLESALE PRICE
+                </th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
+                  NET PRICE
+                </th>
+                <th className="w-20 px-2 py-2.5" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
+              {lines.map((line, idx) => (
+                <tr key={idx}>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <select
+                      value={line.itemName}
+                      onChange={(e) => handleItemSelect(idx, e.target.value)}
+                      className="h-8 w-full rounded bg-white px-2 text-[12px] focus:outline-none"
+                    >
+                      <option value="">SELECT ITEMS</option>
+                      {catalogItems.map((c) => (
+                        <option key={c._id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="text"
+                      value={line.cuttingSize}
+                      onChange={(e) => updateLine(idx, { cuttingSize: e.target.value })}
+                      className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="text"
+                      value={line.description}
+                      onChange={(e) => updateLine(idx, { description: e.target.value })}
+                      className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={line.height}
+                      onChange={(e) =>
+                        updateLine(idx, { height: Number(e.target.value) }, true)
+                      }
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={line.width}
+                      onChange={(e) =>
+                        updateLine(idx, { width: Number(e.target.value) }, true)
+                      }
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={line.area}
+                      onChange={(e) =>
+                        updateLine(idx, { area: Number(e.target.value) }, false)
+                      }
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="number"
+                      min={1}
+                      step="any"
+                      value={line.quantity}
+                      onChange={(e) =>
+                        updateLine(idx, { quantity: Number(e.target.value) })
+                      }
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="text"
+                      value={line.uom}
+                      onChange={(e) => updateLine(idx, { uom: e.target.value })}
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 p-1.5">
+                    <input
+                      type="number"
+                      step="any"
+                      value={line.unitPrice}
+                      onChange={(e) =>
+                        updateLine(idx, { unitPrice: Number(e.target.value) })
+                      }
+                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                    />
+                  </td>
+                  <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">
+                    {line.wholesalePrice}
+                  </td>
+                  <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2 font-medium">
+                    {line.netPrice}
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <div className="flex items-center justify-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={lines.length <= 1}
+                        onClick={() =>
+                          setLines((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLines((prev) => [
+                            ...prev.slice(0, idx + 1),
+                            emptyLine(),
+                            ...prev.slice(idx + 1),
+                          ])
+                        }
+                        className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+
+              {/* Totals Footer Rows */}
+              <tr>
+                <td
+                  colSpan={10}
+                  className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-semibold uppercase text-slate-700"
+                >
+                  TOTAL
+                </td>
+                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-medium">
+                  {grandTotal}
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan={10}
+                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                >
+                  DISCOUNT
+                </td>
+                <td colSpan={2} className="px-2 py-1">
+                  <input
+                    type="number"
+                    step="any"
+                    value={discount}
+                    onChange={(e) => setDiscount(Number(e.target.value))}
+                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan={10}
+                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                >
+                  SHIPPING CHARGE
+                </td>
+                <td colSpan={2} className="px-2 py-1">
+                  <input
+                    type="number"
+                    step="any"
+                    value={shippingCharge}
+                    onChange={(e) => setShippingCharge(Number(e.target.value))}
+                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan={10}
+                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
+                >
+                  EXTRA CHARGE
+                </td>
+                <td colSpan={2} className="px-2 py-1">
+                  <input
+                    type="number"
+                    step="any"
+                    value={extraCharge}
+                    onChange={(e) => setExtraCharge(Number(e.target.value))}
+                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
+                  />
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan={10}
+                  className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-bold uppercase text-slate-900"
+                >
+                  PAYABLE AMOUNT
+                </td>
+                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-bold">
+                  {payableAmount}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
+          >
+            {submitting ? "Submitting..." : "Submit"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
