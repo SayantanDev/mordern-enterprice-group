@@ -1,0 +1,352 @@
+"use client";
+
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface CustomerOption {
+  _id: number;
+  name: string;
+  mobile?: string;
+}
+
+interface LedgerRow {
+  date: string;
+  debit: number;
+  credit: number;
+  closingBalance: number;
+  refType: string;
+  ref?: string;
+  refId: number;
+  mode?: string;
+}
+
+interface LedgerResponse {
+  customer: {
+    _id: number;
+    name: string;
+    mobile?: string;
+  };
+  openingBalance: number;
+  closingBalance: number;
+  rows: LedgerRow[];
+}
+
+function formatDateDMY(val: string | undefined): string {
+  if (!val) return "-";
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
+  const dd = String(d.getDate()).padStart(2, "0");
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const yyyy = d.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+
+function CustomerLedgerContent() {
+  const searchParams = useSearchParams();
+  const initialCustomerId = searchParams.get("customerId") || "";
+  const initialCustomerName = searchParams.get("customerName") || "";
+
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(initialCustomerId);
+  const [fromDate, setFromDate] = useState<string>("");
+  const [toDate, setToDate] = useState<string>("");
+
+  const [ledger, setLedger] = useState<LedgerResponse | null>(null);
+  const [loadingCustomers, setLoadingCustomers] = useState<boolean>(true);
+  const [loadingLedger, setLoadingLedger] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchLedger = useCallback(
+    async (custId: string, from: string, to: string) => {
+      if (!custId) {
+        setLedger(null);
+        return;
+      }
+      setLoadingLedger(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams();
+        if (from) params.set("from", from);
+        if (to) params.set("to", to);
+        const qs = params.toString();
+        const url = `/api/customers/${custId}/ledger${qs ? `?${qs}` : ""}`;
+        const res = await fetch(url, { headers: getClientAuthHeaders() });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || `Failed to load ledger (${res.status})`);
+        }
+        setLedger(json);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load customer ledger");
+        setLedger(null);
+      } finally {
+        setLoadingLedger(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    async function loadCustomers() {
+      setLoadingCustomers(true);
+      try {
+        const res = await fetch("/api/customers?limit=all&fields=name,mobile", {
+          headers: getClientAuthHeaders(),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || "Failed to load customers");
+        }
+        const list: CustomerOption[] = Array.isArray(json.data) ? json.data : [];
+        if (!active) return;
+        setCustomers(list);
+
+        let resolvedId = initialCustomerId;
+        if (!resolvedId && initialCustomerName) {
+          const matched = list.find(
+            (c) => c.name.trim().toLowerCase() === initialCustomerName.trim().toLowerCase()
+          );
+          if (matched) resolvedId = String(matched._id);
+        }
+
+        if (resolvedId) {
+          setSelectedCustomerId(resolvedId);
+          fetchLedger(resolvedId, "", "");
+        }
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load customers");
+        }
+      } finally {
+        if (active) setLoadingCustomers(false);
+      }
+    }
+    loadCustomers();
+    return () => {
+      active = false;
+    };
+  }, [initialCustomerId, initialCustomerName, fetchLedger]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomerId) {
+      setError("Please select a customer.");
+      return;
+    }
+    fetchLedger(selectedCustomerId, fromDate, toDate);
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const rows = ledger?.rows || [];
+  const totalDebit = rows.reduce((sum, r) => sum + (Number(r.debit) || 0), 0);
+  const totalCredit = rows.reduce((sum, r) => sum + (Number(r.credit) || 0), 0);
+  const closingBalance = ledger ? Number(ledger.closingBalance ?? 0) : 0;
+
+  return (
+    <div className="min-h-[calc(100vh-140px)] bg-white p-6">
+      <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-slate-900 print:hidden">
+        Customer Ledger
+      </h1>
+
+      {/* Filter Bar */}
+      <form
+        onSubmit={handleSearch}
+        className="mb-5 flex flex-wrap items-center gap-4 print:hidden"
+      >
+        <div className="w-full sm:w-[270px]">
+          <select
+            value={selectedCustomerId}
+            onChange={(e) => setSelectedCustomerId(e.target.value)}
+            disabled={loadingCustomers}
+            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
+          >
+            <option value="">
+              {loadingCustomers ? "Loading customers..." : "SELECT CUSTOMER"}
+            </option>
+            {customers.map((c) => (
+              <option key={c._id} value={String(c._id)}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="relative w-full sm:w-[240px]">
+          <input
+            type="date"
+            aria-label="Date From"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            placeholder="DATE FROM"
+            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
+          />
+        </div>
+
+        <div className="relative w-full sm:w-[240px]">
+          <input
+            type="date"
+            aria-label="Date To"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            placeholder="DATE TO"
+            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
+          />
+        </div>
+
+        <button
+          type="submit"
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#1a56db] px-4 text-[12px] font-medium text-white transition-colors hover:bg-blue-700"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
+          </svg>
+          Search
+        </button>
+
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#1098ad] px-4 text-[12px] font-medium text-white transition-colors hover:bg-cyan-700"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2m-12 0h12v4H6v-4z"
+            />
+          </svg>
+          Print
+        </button>
+      </form>
+
+      {error && (
+        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 print:hidden">
+          {error}
+        </div>
+      )}
+
+      {/* Printable Ledger Table */}
+      <div id="invoice-print-area">
+        <div className="mb-4 hidden print:block">
+          <h2 className="text-xl font-bold text-slate-900">Customer Ledger</h2>
+          {ledger?.customer && (
+            <p className="text-sm font-medium text-slate-700">
+              Customer: {ledger.customer.name}
+              {fromDate || toDate
+                ? ` (${fromDate ? formatDateDMY(fromDate) : "..."} to ${
+                    toDate ? formatDateDMY(toDate) : "..."
+                  })`
+                : ""}
+            </p>
+          )}
+        </div>
+
+        <div className="overflow-x-auto border border-slate-200">
+          <table className="w-full min-w-[720px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
+                <th className="border-r border-slate-200 px-3 py-3">TRANSACTION DATE</th>
+                <th className="border-r border-slate-200 px-3 py-3">DEBIT</th>
+                <th className="border-r border-slate-200 px-3 py-3">CREDIT</th>
+                <th className="border-r border-slate-200 px-3 py-3">CLOSING BALANCE</th>
+                <th className="border-r border-slate-200 px-3 py-3">REF TYPE</th>
+                <th className="px-3 py-3">TRANSACTION REF</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
+              {loadingLedger ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                    Loading customer ledger...
+                  </td>
+                </tr>
+              ) : !ledger ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                    Select a customer and click Search to view ledger.
+                  </td>
+                </tr>
+              ) : (
+                <>
+                  {rows.map((row, idx) => (
+                    <tr key={`${row.refType}-${row.refId}-${idx}`} className="hover:bg-slate-50/70">
+                      <td className="border-r border-slate-200 px-3 py-2.5">
+                        {formatDateDMY(row.date)}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-2.5">
+                        {row.debit ?? 0}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-2.5">
+                        {row.credit ?? 0}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-2.5">
+                        {row.closingBalance ?? 0}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-2.5">
+                        {row.refType || "-"}
+                      </td>
+                      <td className="px-3 py-2.5">{row.ref || "-"}</td>
+                    </tr>
+                  ))}
+
+                  <tr className="bg-white font-bold text-slate-800">
+                    <td className="border-r border-slate-200 px-3 py-2.5">TOTAL</td>
+                    <td className="border-r border-slate-200 px-3 py-2.5">{totalDebit}</td>
+                    <td className="border-r border-slate-200 px-3 py-2.5">{totalCredit}</td>
+                    <td className="border-r border-slate-200 px-3 py-2.5" />
+                    <td className="border-r border-slate-200 px-3 py-2.5" />
+                    <td className="px-3 py-2.5" />
+                  </tr>
+
+                  <tr className="bg-white">
+                    <td
+                      colSpan={6}
+                      className="py-3.5 text-center text-[18px] font-medium tracking-wide text-slate-800"
+                    >
+                      BALANCE : {closingBalance}
+                    </td>
+                  </tr>
+                </>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function CustomerLedgerPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[calc(100vh-140px)] bg-white p-6 text-sm text-slate-500">
+          Loading Customer Ledger...
+        </div>
+      }
+    >
+      <CustomerLedgerContent />
+    </Suspense>
+  );
+}

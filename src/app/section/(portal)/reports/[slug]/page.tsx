@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
@@ -8,7 +9,11 @@ interface ColumnDef {
   key: string;
   label: string;
   align?: "left" | "right";
-  format?: (val: unknown, row: Record<string, unknown>) => React.ReactNode;
+  format?: (
+    val: unknown,
+    row: Record<string, unknown>,
+    ctx?: { fromDate: string; toDate: string }
+  ) => React.ReactNode;
 }
 
 interface UserOption {
@@ -139,7 +144,26 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
       { key: "description", label: "DESCRIPTION" },
       { key: "cuttingSize", label: "CUTTING SIZE / IMEI NO" },
       { key: "quantity", label: "QUANTITY" },
-      { key: "customer", label: "CUSTOMER" },
+      {
+        key: "customer",
+        label: "CUSTOMER",
+        format: (v, row) => {
+          const name = String(v || "-");
+          const customerId = row.customerId;
+          if (!customerId && !v) return "-";
+          const params = new URLSearchParams();
+          if (customerId) params.set("customerId", String(customerId));
+          if (v) params.set("customerName", String(v));
+          return (
+            <Link
+              href={`/section/sales/customers/ledger?${params.toString()}`}
+              className="font-medium underline-offset-2 hover:underline"
+            >
+              {name}
+            </Link>
+          );
+        },
+      },
       { key: "statusLabel", label: "STATUS" },
     ],
   },
@@ -152,9 +176,22 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
       {
         key: "itemName",
         label: "ITEM NAME",
-        format: (v) => (
-          <span className="font-medium text-blue-600">{String(v || "-")}</span>
-        ),
+        format: (v, row, ctx) => {
+          const name = String(v || "-");
+          const params = new URLSearchParams();
+          if (row.item) params.set("item", String(row.item));
+          if (v) params.set("itemName", String(v));
+          if (ctx?.fromDate) params.set("from", ctx.fromDate);
+          if (ctx?.toDate) params.set("to", ctx.toDate);
+          return (
+            <Link
+              href={`/section/reports/itemwise-sales/invoices?${params.toString()}`}
+              className="font-medium text-blue-600 underline-offset-2 hover:underline"
+            >
+              {name}
+            </Link>
+          );
+        },
       },
       { key: "count", label: "COUNT" },
     ],
@@ -194,7 +231,26 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
     supportsDateRange: true,
     supportsRefByFilter: true,
     columns: [
-      { key: "name", label: "REFERRED BY" },
+      {
+        key: "name",
+        label: "REFERRED BY",
+        format: (v, row, ctx) => {
+          const name = String(v || "-");
+          const params = new URLSearchParams();
+          if (row.referredBy) params.set("refBy", String(row.referredBy));
+          if (v) params.set("refByName", String(v));
+          if (ctx?.fromDate) params.set("from", ctx.fromDate);
+          if (ctx?.toDate) params.set("to", ctx.toDate);
+          return (
+            <Link
+              href={`/section/reports/referred-by/quotations?${params.toString()}`}
+              className="font-medium text-blue-600 underline-offset-2 hover:underline"
+            >
+              {name}
+            </Link>
+          );
+        },
+      },
       { key: "quotations", label: "NO. OF QUOTATIONS" },
     ],
   },
@@ -214,6 +270,9 @@ export default function DynamicReportPage() {
   const [dateTo, setDateTo] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const [total, setTotal] = useState(0);
 
   // User & Mode multi-select filters
   const [userOptions, setUserOptions] = useState<UserOption[]>([]);
@@ -318,6 +377,7 @@ export default function DynamicReportPage() {
 
   const fetchReport = useCallback(async () => {
     if (!config) return;
+    if (config.supportsDateRange && (!dateFrom || !dateTo)) return;
     setLoading(true);
     setError(null);
     try {
@@ -341,6 +401,10 @@ export default function DynamicReportPage() {
       if (config.supportsRefByFilter && selectedRefBys.length > 0) {
         params.set("refBy", selectedRefBys.map((r) => r._id).join(","));
       }
+      if (normalizedSlug === "item-status" || normalizedSlug === "itemwise-sales") {
+        params.set("page", String(page));
+        params.set("limit", String(limit));
+      }
       if (normalizedSlug === "item-stock" && lowOnly) {
         params.set("lowOnly", "true");
       }
@@ -360,13 +424,15 @@ export default function DynamicReportPage() {
       }
 
       setRawData(json);
-      setRows(Array.isArray(json.rows) ? json.rows : []);
+      const nextRows = Array.isArray(json.rows) ? json.rows : [];
+      setRows(nextRows);
+      setTotal(Number(json.total ?? nextRows.length));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load report");
     } finally {
       setLoading(false);
     }
-  }, [config, dateFrom, dateTo, lowOnly, normalizedSlug, selectedItems, selectedModes, selectedRefBys, selectedUsers, statusFilter]);
+  }, [config, dateFrom, dateTo, limit, lowOnly, normalizedSlug, page, selectedItems, selectedModes, selectedRefBys, selectedUsers, statusFilter]);
 
   function handleExportCsv() {
     if (!config || rows.length === 0) return;
@@ -413,7 +479,14 @@ export default function DynamicReportPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          fetchReport();
+          if (
+            (normalizedSlug === "item-status" || normalizedSlug === "itemwise-sales") &&
+            page !== 1
+          ) {
+            setPage(1);
+          } else {
+            fetchReport();
+          }
         }}
         className="mb-5 flex flex-wrap items-center justify-center gap-3"
       >
@@ -716,7 +789,7 @@ export default function DynamicReportPage() {
           Search
         </button>
 
-        {config.supportsStatusFilter && (
+        {(config.supportsStatusFilter || normalizedSlug === "itemwise-sales") && (
           <button
             type="button"
             onClick={handleExportCsv}
@@ -794,7 +867,7 @@ export default function DynamicReportPage() {
                         } ${isCreditCustomerCell ? "bg-[#dc2626] font-medium text-white" : ""}`}
                       >
                         {col.format
-                          ? col.format(val, row)
+                          ? col.format(val, row, { fromDate: dateFrom, toDate: dateTo })
                           : val === undefined || val === null || val === ""
                             ? ""
                             : String(val)}
@@ -832,6 +905,75 @@ export default function DynamicReportPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Pagination Bar (Item Status & Item-wise Sales — 20 per page from DB) */}
+      {(normalizedSlug === "item-status" || normalizedSlug === "itemwise-sales") && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
+          <span>
+            Showing{" "}
+            <strong className="font-semibold text-slate-800">
+              {total === 0 ? 0 : (page - 1) * limit + 1}
+            </strong>{" "}
+            to{" "}
+            <strong className="font-semibold text-slate-800">
+              {Math.min(page * limit, total)}
+            </strong>{" "}
+            of <strong className="font-semibold text-slate-800">{total}</strong> entries
+          </span>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1 || loading}
+              className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+            {Array.from({ length: Math.max(1, Math.ceil(total / limit)) }, (_, i) => i + 1)
+              .filter(
+                (p, _i, arr) =>
+                  p === 1 || p === arr.length || Math.abs(p - page) <= 1
+              )
+              .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+                if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+                acc.push(p);
+                return acc;
+              }, [])
+              .map((item, idx) =>
+                item === "ellipsis" ? (
+                  <span key={`e-${idx}`} className="px-2 text-slate-400">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setPage(item)}
+                    disabled={loading}
+                    className={`h-8 min-w-[32px] rounded border px-2.5 font-medium ${
+                      item === page
+                        ? "border-[#2563eb] bg-[#2563eb] text-white"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+            <button
+              type="button"
+              onClick={() =>
+                setPage((p) => Math.min(Math.max(1, Math.ceil(total / limit)), p + 1))
+              }
+              disabled={page >= Math.max(1, Math.ceil(total / limit)) || loading}
+              className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

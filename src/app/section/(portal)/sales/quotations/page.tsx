@@ -130,6 +130,15 @@ export default function ListSalesQuotationPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const quotationId = params.get("quotationId");
+    if (quotationId) {
+      openQuotationModal(quotationId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (page !== 1) {

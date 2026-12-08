@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Suspense } from "react";
 import PortalShell from "@/components/PortalShell";
 
 export default function PortalLayout({
@@ -6,5 +6,9 @@ export default function PortalLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <PortalShell>{children}</PortalShell>;
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <PortalShell>{children}</PortalShell>
+    </Suspense>
+  );
 }

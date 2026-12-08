@@ -144,6 +144,7 @@ export async function itemStatus(ctx: ApiContext) {
           description: '$items.description',
           cuttingSize: '$items.cuttingSize',
           quantity: '$items.quantity',
+          customerId: '$customer',
           customer: '$customerName',
           customerType: '$customerType',
           status: '$items.status',
@@ -156,13 +157,16 @@ export async function itemStatus(ctx: ApiContext) {
   return { total: cnt?.n || 0, page, limit, rows };
 }
 
-// Item wise Sales Report — ?items=556,12
+// Item wise Sales Report — ?items=556,12&page=1&limit=20
 export async function itemwise(ctx: ApiContext) {
   const match: Record<string, unknown> = { ...live, isCancel: { $ne: true } };
   const r = dateRange(ctx.query.from, ctx.query.to);
   if (r) match.invoiceDate = r;
   const ids = nums(ctx.query.items);
-  const rows = await M.SalesInvoice.aggregate([
+  const limit = Math.min(Number(ctx.query.limit) || 20, 5000);
+  const page = Math.max(Number(ctx.query.page) || 1, 1);
+
+  const [result] = await M.SalesInvoice.aggregate([
     { $match: match },
     { $unwind: '$items' },
     ...(ids.length ? [{ $match: { 'items.item': { $in: ids } } }] : []),
@@ -187,8 +191,92 @@ export async function itemwise(ctx: ApiContext) {
       },
     },
     { $sort: { count: -1 } },
+    {
+      $facet: {
+        rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        meta: [{ $count: 'n' }],
+      },
+    },
   ]);
-  return { rows };
+
+  return {
+    total: result?.meta?.[0]?.n || 0,
+    page,
+    limit,
+    rows: result?.rows || [],
+  };
+}
+
+// Item wise Sales Invoice List — ?item=556&itemName=...&from=...&to=...&page=1&limit=20
+export async function itemwiseInvoices(ctx: ApiContext) {
+  const match: Record<string, unknown> = { ...live, isCancel: { $ne: true } };
+  const r = dateRange(ctx.query.from, ctx.query.to);
+  if (r) match.invoiceDate = r;
+
+  const itemId = Number(ctx.query.item);
+  const itemName = typeof ctx.query.itemName === 'string' ? ctx.query.itemName.trim() : '';
+  const lineMatch: Record<string, unknown> = {};
+  if (Number.isFinite(itemId) && itemId > 0) {
+    lineMatch['items.item'] = itemId;
+  } else if (itemName) {
+    lineMatch['items.itemName'] = itemName;
+  }
+
+  const limit = Math.min(Number(ctx.query.limit) || 20, 5000);
+  const page = Math.max(Number(ctx.query.page) || 1, 1);
+
+  const [result] = await M.SalesInvoice.aggregate([
+    { $match: match },
+    { $unwind: '$items' },
+    ...(Object.keys(lineMatch).length ? [{ $match: lineMatch }] : []),
+    {
+      $group: {
+        _id: '$_id',
+        invoiceNo: { $first: '$invoiceNo' },
+        customerId: { $first: '$customer' },
+        customer: { $first: '$customerName' },
+        invoiceDate: { $first: '$invoiceDate' },
+        addedBy: { $first: '$addedBy' },
+        itemName: { $first: '$items.itemName' },
+      },
+    },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'addedBy',
+        foreignField: '_id',
+        as: 'user',
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        invoiceId: '$_id',
+        invoiceNo: 1,
+        customerId: 1,
+        customer: 1,
+        invoiceDate: 1,
+        itemName: 1,
+        generatedBy: { $ifNull: [{ $arrayElemAt: ['$user.fullName', 0] }, '-'] },
+      },
+    },
+    { $sort: { invoiceDate: -1, invoiceId: -1 } },
+    {
+      $facet: {
+        rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        meta: [{ $count: 'n' }],
+      },
+    },
+  ]);
+
+  const rows = result?.rows || [];
+  return {
+    itemName: itemName || rows[0]?.itemName || '',
+    total: result?.meta?.[0]?.n || 0,
+    page,
+    limit,
+    rows,
+  };
 }
 
 // Referred By Report — number of quotations per referrer. ?refBy=1,2
@@ -221,6 +309,60 @@ export async function referredBy(ctx: ApiContext) {
     { $sort: { quotations: -1 } },
   ]);
   return { rows };
+}
+
+// Referred By Quotation List — ?refBy=1&from=...&to=...&page=1&limit=20
+export async function referredByQuotations(ctx: ApiContext) {
+  const match: Record<string, unknown> = { ...live, referredBy: { $gt: 0 } };
+  const r = dateRange(ctx.query.from, ctx.query.to);
+  if (r) match.quotationDate = r;
+  const refById = Number(ctx.query.refBy);
+  if (Number.isFinite(refById) && refById > 0) {
+    match.referredBy = refById;
+  }
+
+  const limit = Math.min(Number(ctx.query.limit) || 20, 5000);
+  const page = Math.max(Number(ctx.query.page) || 1, 1);
+
+  const [result] = await M.SalesQuotation.aggregate([
+    { $match: match },
+    {
+      $lookup: {
+        from: 'users',
+        localField: 'addedBy',
+        foreignField: '_id',
+        as: 'user',
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        quotationId: '$_id',
+        quotationNo: 1,
+        customer: '$customerName',
+        referredBy: '$referredByName',
+        quotationDate: 1,
+        salesInvoice: 1,
+        generatedBy: { $ifNull: [{ $arrayElemAt: ['$user.fullName', 0] }, '-'] },
+      },
+    },
+    { $sort: { quotationDate: -1, quotationId: -1 } },
+    {
+      $facet: {
+        rows: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        meta: [{ $count: 'n' }],
+      },
+    },
+  ]);
+
+  const rows = result?.rows || [];
+  return {
+    refByName: rows[0]?.referredBy || '',
+    total: result?.meta?.[0]?.n || 0,
+    page,
+    limit,
+    rows,
+  };
 }
 
 // Item stock = opening + purchased − purchase returns − sold + sales returns

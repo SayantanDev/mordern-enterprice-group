@@ -169,6 +169,15 @@ export default function SalesInvoicesPage() {
   console.log("status model is ", statusModal);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const billId = params.get("billInvoiceId");
+    if (billId) {
+      setBillStaffMode(false);
+      setBillInvoiceId(billId);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!statusModal) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
