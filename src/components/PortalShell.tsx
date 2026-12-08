@@ -92,6 +92,8 @@ export default function PortalShell({
 
   const isDashboard = pathname === "/section/dashboard";
   const isAllowed = user ? canAccessPath(user, pathname) : false;
+  const showAccessDenied = Boolean(user && !isAllowed);
+  const showContent = !showAccessDenied && (loading || Boolean(user));
   const rule = getPathPermissionRule(pathname);
   const fallbackHref = getDefaultLandingPath(user);
 
@@ -108,11 +110,7 @@ export default function PortalShell({
           <ModuleSidebar />
 
           <main className="flex-1 overflow-x-auto">
-            {loading && !user ? (
-              <div className="flex min-h-[60vh] items-center justify-center text-sm text-slate-500">
-                Verifying session...
-              </div>
-            ) : !user ? null : !isAllowed ? (
+            {showAccessDenied && user ? (
               <div className="mx-auto my-12 max-w-lg rounded-lg border border-red-200 bg-red-50/70 p-6 text-center shadow-xs">
                 <p className="text-xs font-bold uppercase tracking-wider text-red-600">
                   403 — Access Denied
@@ -149,9 +147,9 @@ export default function PortalShell({
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : showContent ? (
               children
-            )}
+            ) : null}
           </main>
         </div>
 
