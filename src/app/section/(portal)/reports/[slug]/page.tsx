@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
@@ -11,23 +11,63 @@ interface ColumnDef {
   format?: (val: unknown, row: Record<string, unknown>) => React.ReactNode;
 }
 
+interface UserOption {
+  _id: number;
+  fullName: string;
+}
+
+const PAYMENT_MODE_OPTIONS = [
+  "CASH",
+  "UPI",
+  "CHEQUE",
+  "NET BANKING",
+  "Credit Note",
+  "CARD",
+  "OTHER",
+];
+
+function formatDateDMY(val: unknown): string {
+  if (!val) return "-";
+  const d = new Date(String(val));
+  if (Number.isNaN(d.getTime())) return String(val);
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+}
+
 interface ReportConfig {
   title: string;
   endpoint: string;
   supportsDateRange: boolean;
+  supportsUserFilter?: boolean;
+  supportsModeFilter?: boolean;
+  supportsStatusFilter?: boolean;
+  supportsItemFilter?: boolean;
+  supportsRefByFilter?: boolean;
   columns: ColumnDef[];
-  summaryCards?: (data: Record<string, unknown>) => { label: string; value: string }[];
 }
 
-function formatDate(val: unknown): string {
-  if (!val) return "-";
-  const d = new Date(String(val));
-  if (Number.isNaN(d.getTime())) return String(val);
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
+const ITEM_STATUS_FILTER_OPTIONS = [
+  { value: "P", label: "PENDING" },
+  { value: "F", label: "IN FACTORY" },
+  { value: "RD", label: "READY TO DELIVER" },
+  { value: "D", label: "DELIVERED" },
+  { value: "N", label: "NOT IN STOCK" },
+];
+
+function getItemStatusRowClass(status: unknown): string {
+  switch (String(status || "")) {
+    case "P":
+      return "bg-[#ffff00] text-slate-900";
+    case "F":
+      return "bg-[#f43ff4] text-slate-900";
+    case "RD":
+      return "bg-[#4f46e5] text-white";
+    case "D":
+      return "bg-emerald-100 text-emerald-900";
+    case "N":
+      return "bg-red-100 text-red-900";
+    default:
+      return "hover:bg-slate-50/70";
+  }
 }
 
 const REPORT_CONFIGS: Record<string, ReportConfig> = {
@@ -36,12 +76,29 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
     endpoint: "/api/reports/profit-loss",
     supportsDateRange: true,
     columns: [
-      { key: "particular", label: "PARTICULAR" },
-      { key: "profit", label: "PROFIT", align: "right" },
-      { key: "loss", label: "LOSS", align: "right" },
-    ],
-    summaryCards: (data) => [
-      { label: "Net Total Profit", value: String(data.totalProfit ?? 0) },
+      {
+        key: "particular",
+        label: "PARTICULAR",
+        format: (v) => String(v || "").toUpperCase(),
+      },
+      {
+        key: "profit",
+        label: "PROFIT",
+        format: (v, row) => {
+          const p = String(row.particular || "");
+          if (p === "Sales Return" || p === "Purchase" || p === "Expense") return "";
+          return String(v ?? 0);
+        },
+      },
+      {
+        key: "loss",
+        label: "LOSS",
+        format: (v, row) => {
+          const p = String(row.particular || "");
+          if (p === "Sale" || p === "Purchase Return") return "";
+          return String(v ?? 0);
+        },
+      },
     ],
   },
   "item-stock": {
@@ -60,11 +117,11 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
         label: "REORDER",
         format: (val) =>
           val ? (
-            <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+            <span className="bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
               LOW
             </span>
           ) : (
-            <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+            <span className="bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
               OK
             </span>
           ),
@@ -75,77 +132,70 @@ const REPORT_CONFIGS: Record<string, ReportConfig> = {
     title: "Item Status Report",
     endpoint: "/api/reports/item-status",
     supportsDateRange: true,
+    supportsStatusFilter: true,
     columns: [
       { key: "invoiceNo", label: "INVOICE NO" },
-      { key: "invoiceDate", label: "DATE", format: formatDate },
+      { key: "itemName", label: "ITEM NAME" },
+      { key: "description", label: "DESCRIPTION" },
+      { key: "cuttingSize", label: "CUTTING SIZE / IMEI NO" },
+      { key: "quantity", label: "QUANTITY" },
       { key: "customer", label: "CUSTOMER" },
-      { key: "itemName", label: "ITEM" },
-      { key: "cuttingSize", label: "CUTTING SIZE" },
-      { key: "quantity", label: "QTY", align: "right" },
       { key: "statusLabel", label: "STATUS" },
-    ],
-    summaryCards: (data) => [
-      { label: "Total Line Items", value: String(data.total ?? 0) },
     ],
   },
   "itemwise-sales": {
-    title: "Item-wise Sales Report",
+    title: "Item wise Sales Report",
     endpoint: "/api/reports/itemwise-sales",
     supportsDateRange: true,
+    supportsItemFilter: true,
     columns: [
-      { key: "itemName", label: "ITEM NAME" },
-      { key: "count", label: "QTY SOLD", align: "right" },
-      { key: "totalArea", label: "TOTAL AREA", align: "right" },
-      { key: "invoices", label: "INVOICES", align: "right" },
-      { key: "amount", label: "AMOUNT", align: "right" },
+      {
+        key: "itemName",
+        label: "ITEM NAME",
+        format: (v) => (
+          <span className="font-medium text-blue-600">{String(v || "-")}</span>
+        ),
+      },
+      { key: "count", label: "COUNT" },
     ],
   },
   expense: {
     title: "Expense Report",
     endpoint: "/api/reports/expense",
     supportsDateRange: true,
+    supportsUserFilter: true,
     columns: [
-      { key: "date", label: "DATE", format: formatDate },
+      { key: "date", label: "DATE", format: formatDateDMY },
       { key: "category", label: "CATEGORY" },
-      { key: "payeeName", label: "ADDED BY" },
-      { key: "remarks", label: "REMARKS" },
-      { key: "amount", label: "AMOUNT", align: "right" },
-    ],
-    summaryCards: (data) => [
-      { label: "Total Expenses", value: String(data.total ?? 0) },
+      { key: "amount", label: "EXPENSE AMOUNT" },
+      { key: "payeeName", label: "PAYEE NAME" },
     ],
   },
   "collection-by-employee": {
-    title: "Collection by Employee Report",
+    title: "Collection By Employee",
     endpoint: "/api/reports/collection-by-employee",
     supportsDateRange: true,
+    supportsUserFilter: true,
+    supportsModeFilter: true,
     columns: [
-      { key: "receivedDate", label: "DATE", format: formatDate },
       { key: "invoiceNo", label: "INVOICE NO" },
-      { key: "customerName", label: "CUSTOMER" },
-      { key: "paymentMode", label: "MODE" },
+      { key: "receivedDate", label: "RECEIVED DATE", format: formatDateDMY },
+      { key: "paymentMode", label: "PAYMENT MODE" },
+      { key: "txnNo", label: "TXN NO." },
+      { key: "customerName", label: "CUSTOMER NAME" },
+      { key: "cashAmount", label: "CASH AMOUNT" },
+      { key: "othersAmount", label: "OTHERS AMOUNT" },
       { key: "receivedBy", label: "RECEIVED BY" },
-      { key: "cashAmount", label: "CASH", align: "right" },
-      { key: "othersAmount", label: "OTHERS", align: "right" },
     ],
-    summaryCards: (data) => {
-      const totals = (data.totals || {}) as { cash?: number; others?: number };
-      return [
-        { label: "Cash Collection", value: String(totals.cash ?? 0) },
-        { label: "Other Modes", value: String(totals.others ?? 0) },
-        { label: "Transactions", value: String(data.count ?? 0) },
-      ];
-    },
   },
   "referred-by": {
-    title: "Referred By Report",
+    title: "Referred By Quotation Report",
     endpoint: "/api/reports/referred-by",
     supportsDateRange: true,
+    supportsRefByFilter: true,
     columns: [
       { key: "name", label: "REFERRED BY" },
-      { key: "quotations", label: "QUOTATIONS", align: "right" },
-      { key: "converted", label: "CONVERTED", align: "right" },
-      { key: "value", label: "TOTAL VALUE", align: "right" },
+      { key: "quotations", label: "NO. OF QUOTATIONS" },
     ],
   },
 };
@@ -163,11 +213,108 @@ export default function DynamicReportPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // User & Mode multi-select filters
+  const [userOptions, setUserOptions] = useState<UserOption[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<UserOption[]>([]);
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const userPickerRef = useRef<HTMLDivElement>(null);
+
+  const [selectedModes, setSelectedModes] = useState<string[]>([]);
+  const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
+  const modePickerRef = useRef<HTMLDivElement>(null);
+
+  const [itemOptions, setItemOptions] = useState<{ _id: number; name: string }[]>([]);
+  const [selectedItems, setSelectedItems] = useState<{ _id: number; name: string }[]>([]);
+  const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
+  const itemPickerRef = useRef<HTMLDivElement>(null);
+
+  const [refByOptions, setRefByOptions] = useState<{ _id: number; name: string }[]>([]);
+  const [selectedRefBys, setSelectedRefBys] = useState<{ _id: number; name: string }[]>([]);
+  const [refByDropdownOpen, setRefByDropdownOpen] = useState(false);
+  const refByPickerRef = useRef<HTMLDivElement>(null);
 
   const [rawData, setRawData] = useState<Record<string, unknown>>({});
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    setDateFrom(todayStr);
+    setDateTo(todayStr);
+  }, []);
+
+  useEffect(() => {
+    if (!config?.supportsUserFilter) return;
+    fetch("/api/users?limit=all&fields=fullName,username", {
+      headers: getClientAuthHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((json) => {
+        const list = Array.isArray(json.data)
+          ? json.data.map((u: { _id: number; fullName?: string; username?: string }) => ({
+              _id: Number(u._id),
+              fullName: String(u.fullName || u.username || "USER").toUpperCase(),
+            }))
+          : [];
+        setUserOptions(list);
+      })
+      .catch(() => {});
+  }, [config?.supportsUserFilter]);
+
+  useEffect(() => {
+    if (!config?.supportsItemFilter) return;
+    fetch("/api/items?limit=all&fields=name", { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((json) => {
+        const list = Array.isArray(json.data)
+          ? json.data.map((i: { _id: number; name?: string }) => ({
+              _id: Number(i._id),
+              name: String(i.name || "-").toUpperCase(),
+            }))
+          : [];
+        setItemOptions(list);
+      })
+      .catch(() => {});
+  }, [config?.supportsItemFilter]);
+
+  useEffect(() => {
+    if (!config?.supportsRefByFilter) return;
+    fetch("/api/referred-by?limit=all&fields=name", { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : { data: [] }))
+      .then((json) => {
+        const list = Array.isArray(json.data)
+          ? json.data.map((r: { _id: number; name?: string }) => ({
+              _id: Number(r._id),
+              name: String(r.name || "-").toUpperCase(),
+            }))
+          : [];
+        setRefByOptions(list);
+      })
+      .catch(() => {});
+  }, [config?.supportsRefByFilter]);
+
+  useEffect(() => {
+    function handleOutside(e: MouseEvent) {
+      if (userPickerRef.current && !userPickerRef.current.contains(e.target as Node)) {
+        setUserDropdownOpen(false);
+      }
+      if (modePickerRef.current && !modePickerRef.current.contains(e.target as Node)) {
+        setModeDropdownOpen(false);
+      }
+      if (itemPickerRef.current && !itemPickerRef.current.contains(e.target as Node)) {
+        setItemDropdownOpen(false);
+      }
+      if (refByPickerRef.current && !refByPickerRef.current.contains(e.target as Node)) {
+        setRefByDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, []);
 
   const fetchReport = useCallback(async () => {
     if (!config) return;
@@ -178,6 +325,21 @@ export default function DynamicReportPage() {
       if (config.supportsDateRange) {
         if (dateFrom) params.set("from", dateFrom);
         if (dateTo) params.set("to", dateTo);
+      }
+      if (config.supportsUserFilter && selectedUsers.length > 0) {
+        params.set("users", selectedUsers.map((u) => u._id).join(","));
+      }
+      if (config.supportsModeFilter && selectedModes.length > 0) {
+        params.set("modes", selectedModes.join(","));
+      }
+      if (config.supportsStatusFilter && statusFilter) {
+        params.set("status", statusFilter);
+      }
+      if (config.supportsItemFilter && selectedItems.length > 0) {
+        params.set("items", selectedItems.map((i) => i._id).join(","));
+      }
+      if (config.supportsRefByFilter && selectedRefBys.length > 0) {
+        params.set("refBy", selectedRefBys.map((r) => r._id).join(","));
       }
       if (normalizedSlug === "item-stock" && lowOnly) {
         params.set("lowOnly", "true");
@@ -204,7 +366,27 @@ export default function DynamicReportPage() {
     } finally {
       setLoading(false);
     }
-  }, [config, dateFrom, dateTo, lowOnly, normalizedSlug]);
+  }, [config, dateFrom, dateTo, lowOnly, normalizedSlug, selectedItems, selectedModes, selectedRefBys, selectedUsers, statusFilter]);
+
+  function handleExportCsv() {
+    if (!config || rows.length === 0) return;
+    const headers = config.columns.map((c) => c.label);
+    const csvLines = [
+      headers.join(","),
+      ...rows.map((r) =>
+        config.columns
+          .map((c) => `"${String(r[c.key] ?? "").replace(/"/g, '""')}"`)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${normalizedSlug}-report.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   useEffect(() => {
     fetchReport();
@@ -221,55 +403,293 @@ export default function DynamicReportPage() {
     );
   }
 
-  const summaries = config.summaryCards ? config.summaryCards(rawData) : [];
-
   return (
     <div className="bg-white px-5 py-6 sm:px-8">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
-            {config.title}
-          </h1>
-          <p className="mt-0.5 text-[11px] text-slate-400">
-            Connected to{" "}
-            <code className="font-semibold text-[#6d3bd6]">
-              GET {config.endpoint}
-            </code>
-          </p>
-        </div>
-      </div>
+      <h1 className="mb-5 text-[22px] font-bold tracking-tight text-slate-900">
+        {config.title}
+      </h1>
 
-      {/* Filters */}
+      {/* Filter Bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           fetchReport();
         }}
-        className="mb-5 flex flex-wrap items-center gap-3"
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
       >
+        {/* Multi-select Users Filter */}
+        {config.supportsUserFilter && (
+          <div ref={userPickerRef} className="relative min-w-[230px]">
+            <div
+              onClick={() => setUserDropdownOpen((p) => !p)}
+              className="flex min-h-[36px] cursor-pointer flex-wrap items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1"
+            >
+              {selectedUsers.length === 0 ? (
+                <span className="text-[11.5px] text-slate-400">SELECT EMPLOYEE</span>
+              ) : (
+                selectedUsers.map((u) => (
+                  <span
+                    key={u._id}
+                    className="inline-flex items-center gap-1 bg-[#3b82f6] px-2 py-0.5 text-[11px] font-medium text-white"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedUsers((prev) =>
+                          prev.filter((item) => item._id !== u._id)
+                        );
+                      }}
+                      className="leading-none hover:opacity-80"
+                    >
+                      ×
+                    </button>
+                    <span>{u.fullName}</span>
+                  </span>
+                ))
+              )}
+            </div>
+            {userDropdownOpen && (
+              <div className="absolute right-0 left-0 z-30 mt-1 max-h-48 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+                {userOptions.map((u) => {
+                  const active = selectedUsers.some((s) => s._id === u._id);
+                  return (
+                    <button
+                      key={u._id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedUsers((prev) =>
+                          active
+                            ? prev.filter((item) => item._id !== u._id)
+                            : [...prev, u]
+                        )
+                      }
+                      className={`block w-full px-3 py-1.5 text-left text-xs ${
+                        active
+                          ? "bg-[#3b82f6] font-medium text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {u.fullName}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Multi-select Modes Filter */}
+        {config.supportsModeFilter && (
+          <div ref={modePickerRef} className="relative min-w-[200px]">
+            <div
+              onClick={() => setModeDropdownOpen((p) => !p)}
+              className="flex min-h-[36px] cursor-pointer flex-wrap items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1"
+            >
+              {selectedModes.length === 0 ? (
+                <span className="text-[11.5px] text-slate-400">SELECT MODE</span>
+              ) : (
+                selectedModes.map((m) => (
+                  <span
+                    key={m}
+                    className="inline-flex items-center gap-1 bg-[#3b82f6] px-2 py-0.5 text-[11px] font-medium text-white"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedModes((prev) => prev.filter((x) => x !== m));
+                      }}
+                      className="leading-none hover:opacity-80"
+                    >
+                      ×
+                    </button>
+                    <span>{m}</span>
+                  </span>
+                ))
+              )}
+            </div>
+            {modeDropdownOpen && (
+              <div className="absolute right-0 left-0 z-30 mt-1 max-h-48 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+                {PAYMENT_MODE_OPTIONS.map((m) => {
+                  const active = selectedModes.includes(m);
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() =>
+                        setSelectedModes((prev) =>
+                          active ? prev.filter((x) => x !== m) : [...prev, m]
+                        )
+                      }
+                      className={`block w-full px-3 py-1.5 text-left text-xs ${
+                        active
+                          ? "bg-[#3b82f6] font-medium text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Multi-select Items Filter */}
+        {config.supportsItemFilter && (
+          <div ref={itemPickerRef} className="relative min-w-[260px]">
+            <div
+              onClick={() => setItemDropdownOpen((p) => !p)}
+              className="flex min-h-[36px] cursor-pointer flex-wrap items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1"
+            >
+              {selectedItems.length === 0 ? (
+                <span className="text-[11.5px] text-slate-400">Select Item</span>
+              ) : (
+                selectedItems.map((item) => (
+                  <span
+                    key={item._id}
+                    className="inline-flex items-center gap-1 bg-[#3b82f6] px-2 py-0.5 text-[11px] font-medium text-white"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedItems((prev) =>
+                          prev.filter((x) => x._id !== item._id)
+                        );
+                      }}
+                      className="leading-none hover:opacity-80"
+                    >
+                      ×
+                    </button>
+                    <span>{item.name}</span>
+                  </span>
+                ))
+              )}
+            </div>
+            {itemDropdownOpen && (
+              <div className="absolute right-0 left-0 z-30 mt-1 max-h-48 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+                {itemOptions.map((item) => {
+                  const active = selectedItems.some((s) => s._id === item._id);
+                  return (
+                    <button
+                      key={item._id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedItems((prev) =>
+                          active
+                            ? prev.filter((x) => x._id !== item._id)
+                            : [...prev, item]
+                        )
+                      }
+                      className={`block w-full px-3 py-1.5 text-left text-xs ${
+                        active
+                          ? "bg-[#3b82f6] font-medium text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {item.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Multi-select Referred By Filter */}
+        {config.supportsRefByFilter && (
+          <div ref={refByPickerRef} className="relative min-w-[260px]">
+            <div
+              onClick={() => setRefByDropdownOpen((p) => !p)}
+              className="flex min-h-[36px] cursor-pointer flex-wrap items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1"
+            >
+              {selectedRefBys.length === 0 ? (
+                <span className="text-[11.5px] text-slate-400">SELECT REFERRED BY</span>
+              ) : (
+                selectedRefBys.map((refItem) => (
+                  <span
+                    key={refItem._id}
+                    className="inline-flex items-center gap-1 bg-[#3b82f6] px-2 py-0.5 text-[11px] font-medium text-white"
+                  >
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedRefBys((prev) =>
+                          prev.filter((x) => x._id !== refItem._id)
+                        );
+                      }}
+                      className="leading-none hover:opacity-80"
+                    >
+                      ×
+                    </button>
+                    <span>{refItem.name}</span>
+                  </span>
+                ))
+              )}
+            </div>
+            {refByDropdownOpen && (
+              <div className="absolute right-0 left-0 z-30 mt-1 max-h-48 overflow-y-auto border border-slate-200 bg-white py-1 shadow-lg">
+                {refByOptions.map((refItem) => {
+                  const active = selectedRefBys.some((s) => s._id === refItem._id);
+                  return (
+                    <button
+                      key={refItem._id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedRefBys((prev) =>
+                          active
+                            ? prev.filter((x) => x._id !== refItem._id)
+                            : [...prev, refItem]
+                        )
+                      }
+                      className={`block w-full px-3 py-1.5 text-left text-xs ${
+                        active
+                          ? "bg-[#3b82f6] font-medium text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {refItem.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Status Filter (for Item Status Report) */}
+        {config.supportsStatusFilter && (
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 min-w-[210px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
+          >
+            <option value="">SELECT STATUS</option>
+            {ITEM_STATUS_FILTER_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        )}
+
         {config.supportsDateRange && (
           <>
             <input
-              type={dateFrom ? "date" : "text"}
+              type="date"
               value={dateFrom}
-              onFocus={(e) => (e.target.type = "date")}
-              onBlur={(e) => {
-                if (!e.target.value) e.target.type = "text";
-              }}
               onChange={(e) => setDateFrom(e.target.value)}
-              placeholder="DATE FROM"
-              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
             />
             <input
-              type={dateTo ? "date" : "text"}
+              type="date"
               value={dateTo}
-              onFocus={(e) => (e.target.type = "date")}
-              onBlur={(e) => {
-                if (!e.target.value) e.target.type = "text";
-              }}
               onChange={(e) => setDateTo(e.target.value)}
-              placeholder="DATE TO"
-              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+              className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
             />
           </>
         )}
@@ -280,7 +700,7 @@ export default function DynamicReportPage() {
               type="checkbox"
               checked={lowOnly}
               onChange={(e) => setLowOnly(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-[#6d3bd6] focus:ring-[#6d3bd6]"
+              className="h-4 w-4 rounded border-slate-300 text-[#2563eb]"
             />
             Low Stock Only
           </label>
@@ -290,28 +710,22 @@ export default function DynamicReportPage() {
           type="submit"
           className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
         >
-          Apply / Refresh
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Search
         </button>
-      </form>
 
-      {/* Summary Cards */}
-      {summaries.length > 0 && (
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          {summaries.map((card) => (
-            <div
-              key={card.label}
-              className="rounded border border-slate-200 bg-slate-50/70 px-4 py-3"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                {card.label}
-              </p>
-              <p className="mt-1 text-lg font-bold text-slate-900">
-                {card.value}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
+        {config.supportsStatusFilter && (
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex h-9 items-center gap-1.5 rounded bg-[#eab308] px-4 text-[12px] font-semibold text-slate-900 transition-colors hover:bg-yellow-500"
+          >
+            Excel
+          </button>
+        )}
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
@@ -336,6 +750,7 @@ export default function DynamicReportPage() {
               ))}
             </tr>
           </thead>
+
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
             {loading ? (
               <tr>
@@ -346,7 +761,7 @@ export default function DynamicReportPage() {
                   Loading report from {config.endpoint}...
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
+            ) : rows.length === 0 && normalizedSlug !== "expense" ? (
               <tr>
                 <td
                   colSpan={config.columns.length}
@@ -357,26 +772,62 @@ export default function DynamicReportPage() {
               </tr>
             ) : (
               rows.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/70">
+                <tr
+                  key={idx}
+                  className={
+                    normalizedSlug === "item-status"
+                      ? getItemStatusRowClass(row.status)
+                      : "hover:bg-slate-50/70"
+                  }
+                >
                   {config.columns.map((col) => {
                     const val = row[col.key];
+                    const isCreditCustomerCell =
+                      normalizedSlug === "item-status" &&
+                      col.key === "customer" &&
+                      row.customerType === "CREDIT";
                     return (
                       <td
                         key={col.key}
                         className={`border-r border-slate-200 px-3 py-3 last:border-r-0 ${
                           col.align === "right" ? "text-right font-medium" : ""
-                        }`}
+                        } ${isCreditCustomerCell ? "bg-[#dc2626] font-medium text-white" : ""}`}
                       >
                         {col.format
                           ? col.format(val, row)
                           : val === undefined || val === null || val === ""
-                            ? "-"
+                            ? ""
                             : String(val)}
                       </td>
                     );
                   })}
                 </tr>
               ))
+            )}
+
+            {/* Profit & Loss TOTAL PROFIT row */}
+            {normalizedSlug === "profit-loss" && !loading && (
+              <tr className="font-bold text-slate-900">
+                <td className="border-r border-slate-200 px-3 py-3 uppercase">
+                  TOTAL PROFIT
+                </td>
+                <td className="border-r border-slate-200 px-3 py-3">
+                  {String(rawData.totalProfit ?? 0)}
+                </td>
+                <td className="px-3 py-3" />
+              </tr>
+            )}
+
+            {/* Expense Report TOTAL row */}
+            {normalizedSlug === "expense" && !loading && (
+              <tr>
+                <td
+                  colSpan={config.columns.length}
+                  className="py-3 text-center text-base font-medium text-slate-800"
+                >
+                  TOTAL : {String(rawData.total ?? 0)}
+                </td>
+              </tr>
             )}
           </tbody>
         </table>

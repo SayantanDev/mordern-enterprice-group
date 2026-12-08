@@ -145,6 +145,7 @@ export async function itemStatus(ctx: ApiContext) {
           cuttingSize: '$items.cuttingSize',
           quantity: '$items.quantity',
           customer: '$customerName',
+          customerType: '$customerType',
           status: '$items.status',
         },
       },
