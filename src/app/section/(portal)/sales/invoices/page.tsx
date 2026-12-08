@@ -126,17 +126,6 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
   };
 }
 
-function getAuthHeaders(): HeadersInit {
-  const token =
-    typeof window !== "undefined"
-      ? localStorage.getItem("meg_demo_token")
-      : null;
-  if (token && token !== "demo-jwt-token") {
-    return { Authorization: `Bearer ${token}` };
-  }
-  return {};
-}
-
 export default function SalesInvoicesPage() {
   const [searchField, setSearchField] = useState<
     "invoiceNo" | "customer" | "staff"
@@ -212,7 +201,7 @@ export default function SalesInvoicesPage() {
         if (opts?.to) params.set("to", opts.to);
 
         const res = await fetch(`/api/sales-invoices?${params.toString()}`, {
-          headers: getAuthHeaders(),
+          headers: getClientAuthHeaders(),
         });
         const json = (await res.json()) as {
           data?: ApiSalesInvoice[];
@@ -283,7 +272,7 @@ export default function SalesInvoicesPage() {
 
     try {
       const res = await fetch(`/api/sales-invoices/${inv.id}`, {
-        headers: getAuthHeaders(),
+        headers: getClientAuthHeaders(),
       });
       const json = (await res.json()) as ApiSalesInvoice & { error?: string };
       if (!res.ok) {
@@ -385,7 +374,7 @@ export default function SalesInvoicesPage() {
             method: "PATCH",
             headers: {
               "Content-Type": "application/json",
-              ...getAuthHeaders(),
+              ...getClientAuthHeaders(),
             },
             body: JSON.stringify({
               status: line.status,
@@ -427,7 +416,7 @@ export default function SalesInvoicesPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...getAuthHeaders(),
+          ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
           invoice: Number(inv.id),

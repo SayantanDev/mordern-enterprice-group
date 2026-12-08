@@ -3,23 +3,48 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
-import { DEMO_USER } from "@/data/dashboardDemo";
+import {
+  clearClientSession,
+  getClientAuthHeaders,
+  getClientToken,
+  setClientSession,
+} from "@/utils/clientAuth";
+import { getDefaultLandingPath, type AuthUser } from "@/utils/permissions";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const existing = localStorage.getItem("meg_demo_user");
-    if (existing) {
-      document.cookie = "meg_demo_auth=1; path=/; max-age=86400; SameSite=Lax";
-      router.replace("/section/dashboard");
+    let active = true;
+    const token = getClientToken();
+    if (!token) {
+      clearClientSession();
+      return;
     }
+
+    fetch("/api/auth/me", { headers: getClientAuthHeaders() })
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Session invalid");
+        return (await res.json()) as AuthUser;
+      })
+      .then((user) => {
+        if (!active) return;
+        setClientSession(token, user);
+        router.replace(getDefaultLandingPath(user));
+      })
+      .catch(() => {
+        if (active) clearClientSession();
+      });
+
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -33,30 +58,29 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      // TODO: Replace this demo login with your backend API call:
-      // const res = await fetch("/api/auth/login", {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ username, password }),
-      // });
-      // const data = await res.json();
-      // if (!res.ok) throw new Error(data.error || "Login failed");
-      // localStorage.setItem("meg_demo_token", data.token);
-      // localStorage.setItem("meg_demo_user", JSON.stringify(data.user));
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: username.trim(),
+          password,
+          rememberMe,
+        }),
+      });
 
-      await new Promise((resolve) => setTimeout(resolve, 350));
-
-      const demoSessionUser = {
-        ...DEMO_USER,
-        username: username.trim(),
-        fullName: username.trim().toUpperCase(),
-        rememberMe,
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        user?: AuthUser;
+        message?: string;
+        error?: string;
       };
 
-      localStorage.setItem("meg_demo_user", JSON.stringify(demoSessionUser));
-      localStorage.setItem("meg_demo_token", "demo-jwt-token");
-      document.cookie = "meg_demo_auth=1; path=/; max-age=86400; SameSite=Lax";
-      router.push("/section/dashboard");
+      if (!res.ok || !data.token || !data.user) {
+        throw new Error(data.message || data.error || "Invalid username or password.");
+      }
+
+      setClientSession(data.token, data.user);
+      router.replace(getDefaultLandingPath(data.user));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid username or password.");
     } finally {
@@ -74,7 +98,7 @@ export default function LoginPage() {
             Modern Enterprise Group
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Sign in to access your business dashboard
+            Sign in with your account credentials
           </p>
         </div>
 
@@ -140,9 +164,8 @@ export default function LoginPage() {
                 onChange={(e) => setRememberMe(e.target.checked)}
                 className="h-3.5 w-3.5 rounded border-slate-300 text-[#6d3bd6] focus:ring-[#6d3bd6]"
               />
-              Remember me
+              Keep me signed in (7 days)
             </label>
-            <span className="text-xs text-slate-400">Demo mode enabled</span>
           </div>
 
           <button
@@ -153,13 +176,6 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
-
-        {/* Demo Hint */}
-        <div className="mt-6 rounded-md border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-center text-xs text-slate-500">
-          Demo credentials pre-filled (<code className="font-semibold text-slate-700">admin</code> /{" "}
-          <code className="font-semibold text-slate-700">admin123</code>). Click{" "}
-          <span className="font-semibold text-[#6d3bd6]">Sign In</span> to continue.
-        </div>
       </div>
     </div>
   );

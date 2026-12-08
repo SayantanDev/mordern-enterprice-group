@@ -1,0 +1,121 @@
+export const ACCESS_AREAS = [
+  'ITEM',
+  'SALES',
+  'SALES RETURN',
+  'QUOTATION',
+  'CUSTOMER',
+  'REFERRED BY',
+  'PURCHASE',
+  'PURCHASE PAYMENT',
+  'PURCHASE RETURN',
+  'SUPPLIER',
+  'EXPENSE',
+  'REPORT',
+] as const;
+
+export type AccessArea = (typeof ACCESS_AREAS)[number];
+
+export interface AuthUser {
+  _id: number;
+  id?: number;
+  empId?: string;
+  fullName: string;
+  username: string;
+  contactNo?: string;
+  role: string;
+  permissionType: 'ALL' | 'CUSTOM';
+  access: string[];
+  isActive?: boolean;
+}
+
+export interface RoutePermissionRule {
+  areas?: string[];
+  adminOnly?: boolean;
+}
+
+export function isAdminUser(user?: AuthUser | null): boolean {
+  return Boolean(user && String(user.role).toUpperCase() === 'ADMIN');
+}
+
+export function canAccessArea(user?: AuthUser | null, ...areas: string[]): boolean {
+  if (!user) return false;
+  if (isAdminUser(user)) return true;
+  if (user.permissionType === 'ALL') return true;
+  const userAccess = Array.isArray(user.access) ? user.access : [];
+  return areas.some((a) => userAccess.includes(a));
+}
+
+const PATH_RULES: Array<{ prefix: string; rule: RoutePermissionRule }> = [
+  { prefix: '/section/dashboard', rule: { areas: ['REPORT'] } },
+  // Sales
+  { prefix: '/section/sales/invoices', rule: { areas: ['SALES'] } },
+  { prefix: '/section/sales/payments', rule: { areas: ['SALES'] } },
+  { prefix: '/section/sales/credit-notes', rule: { areas: ['SALES'] } },
+  { prefix: '/section/sales/money-receipt', rule: { areas: ['SALES'] } },
+  { prefix: '/section/sales/returns', rule: { areas: ['SALES RETURN'] } },
+  { prefix: '/section/sales/quotations', rule: { areas: ['QUOTATION'] } },
+  { prefix: '/section/sales/customers', rule: { areas: ['CUSTOMER', 'SALES'] } },
+  { prefix: '/section/sales/referred-by', rule: { areas: ['REFERRED BY', 'QUOTATION'] } },
+  { prefix: '/section/sales', rule: { areas: ['SALES'] } },
+  // Purchase
+  { prefix: '/section/purchase/invoices', rule: { areas: ['PURCHASE'] } },
+  { prefix: '/section/purchase/list-invoices', rule: { areas: ['PURCHASE'] } },
+  { prefix: '/section/purchase/payments', rule: { areas: ['PURCHASE PAYMENT', 'PURCHASE'] } },
+  { prefix: '/section/purchase/returns', rule: { areas: ['PURCHASE RETURN'] } },
+  { prefix: '/section/purchase/supplier-entry', rule: { areas: ['SUPPLIER', 'PURCHASE'] } },
+  { prefix: '/section/purchase/supplier-list', rule: { areas: ['SUPPLIER', 'PURCHASE'] } },
+  { prefix: '/section/purchase', rule: { areas: ['PURCHASE'] } },
+  // Expenses
+  { prefix: '/section/expenses', rule: { areas: ['EXPENSE'] } },
+  // Reports
+  { prefix: '/section/reports', rule: { areas: ['REPORT'] } },
+  // Items
+  { prefix: '/section/items', rule: { areas: ['ITEM'] } },
+  // Master Entry
+  { prefix: '/section/master/item-catagory', rule: { areas: ['ITEM'] } },
+  { prefix: '/section/master/item-brand', rule: { areas: ['ITEM'] } },
+  { prefix: '/section/master/uom', rule: { areas: ['ITEM'] } },
+  { prefix: '/section/master/expense-category', rule: { areas: ['EXPENSE'] } },
+  { prefix: '/section/master/staff-cutter', rule: {} },
+  { prefix: '/section/master/user', rule: { adminOnly: true } },
+  { prefix: '/section/master/company-details', rule: { adminOnly: true } },
+  { prefix: '/section/master', rule: { adminOnly: true } },
+];
+
+export function getPathPermissionRule(pathname: string): RoutePermissionRule {
+  const clean = pathname.split('?')[0];
+  const match = PATH_RULES.find((r) => clean === r.prefix || clean.startsWith(`${r.prefix}/`));
+  return match?.rule || {};
+}
+
+export function canAccessPath(user: AuthUser | null | undefined, pathname: string): boolean {
+  if (!user) return false;
+  const rule = getPathPermissionRule(pathname);
+  if (rule.adminOnly) return isAdminUser(user);
+  if (rule.areas?.length) return canAccessArea(user, ...rule.areas);
+  return true;
+}
+
+const LANDING_CANDIDATES = [
+  '/section/dashboard',
+  '/section/sales/invoices',
+  '/section/sales/quotations',
+  '/section/sales/customers',
+  '/section/sales/returns',
+  '/section/purchase/list-invoices',
+  '/section/purchase/payments',
+  '/section/purchase/returns',
+  '/section/purchase/supplier-list',
+  '/section/expenses/list-expenses',
+  '/section/items/list-items',
+  '/section/reports/profit-loss',
+  '/section/master/staff-cutter',
+];
+
+export function getDefaultLandingPath(user?: AuthUser | null): string {
+  if (!user) return '/section/login';
+  for (const path of LANDING_CANDIDATES) {
+    if (canAccessPath(user, path)) return path;
+  }
+  return '/section/master/staff-cutter';
+}

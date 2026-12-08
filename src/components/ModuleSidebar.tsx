@@ -4,21 +4,35 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MODULE_SIDEBARS } from "@/data/navigation";
+import { useAuth } from "./AuthContext";
+import { canAccessPath } from "@/utils/permissions";
 
 export default function ModuleSidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
   // URLs are /section/<module>/...
   const moduleKey = pathname.split("/")[2] || "";
   const groups = MODULE_SIDEBARS[moduleKey];
 
-  if (!groups) {
+  if (!groups || !user) {
+    return null;
+  }
+
+  const visibleGroups = groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessPath(user, item.href)),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  if (visibleGroups.length === 0) {
     return null;
   }
 
   return (
     <aside className="w-full shrink-0 border-b border-slate-200 bg-white px-5 py-6 md:w-56 md:border-r md:border-b-0">
       <div className="space-y-6">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.heading}>
             <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-wide text-slate-900">
               {group.heading}

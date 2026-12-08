@@ -1,7 +1,55 @@
+import type { AuthUser } from './permissions';
+
+const TOKEN_KEY = 'meg_auth_token';
+const USER_KEY = 'meg_auth_user';
+const LEGACY_KEYS = ['meg_demo_token', 'meg_demo_user'];
+
+export function getClientToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token || token === 'demo-jwt-token') return null;
+  return token;
+}
+
+export function getStoredUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AuthUser;
+  } catch {
+    return null;
+  }
+}
+
+export function setClientSession(token: string, user: AuthUser): void {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  for (const key of LEGACY_KEYS) localStorage.removeItem(key);
+  document.cookie = 'meg_demo_auth=; path=/; max-age=0';
+}
+
+export function clearClientSession(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  for (const key of LEGACY_KEYS) localStorage.removeItem(key);
+  document.cookie = 'meg_demo_auth=; path=/; max-age=0';
+}
+
+export async function logoutClient(): Promise<void> {
+  clearClientSession();
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } catch {
+    // ignore network failure during logout cleanup
+  }
+}
+
 export function getClientAuthHeaders(): HeadersInit {
-  if (typeof window === "undefined") return {};
-  const token = localStorage.getItem("meg_demo_token");
-  if (token && token !== "demo-jwt-token") {
+  const token = getClientToken();
+  if (token) {
     return { Authorization: `Bearer ${token}` };
   }
   return {};

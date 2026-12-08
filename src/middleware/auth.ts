@@ -1,39 +1,32 @@
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import type { NextRequest } from 'next/server';
 import { User, type UserDocument } from '@/models/parties';
-import { HttpError } from '@/utils/http';
+import { escapeRx, HttpError } from '@/utils/http';
 
 const SECRET = () => process.env.JWT_SECRET || 'change-me';
 
-export const sign = (user: { _id: number; role: string }): string =>
+export const AUTH_COOKIE_NAME = 'meg_token';
+
+export const sign = (user: { _id: number; role: string }, expiresIn?: string): string =>
   jwt.sign(
     { sub: user._id, role: user.role },
     SECRET(),
-    { expiresIn: (process.env.JWT_EXPIRES_IN || '12h') as SignOptions['expiresIn'] }
+    { expiresIn: (expiresIn || process.env.JWT_EXPIRES_IN || '12h') as SignOptions['expiresIn'] }
   );
 
 export async function authenticate(req: NextRequest): Promise<UserDocument> {
   const h = req.headers.get('authorization') || '';
-  const token = h.startsWith('Bearer ') ? h.slice(7) : null;
+  const headerToken = h.startsWith('Bearer ') ? h.slice(7).trim() : null;
+  const cookieToken = req.cookies.get(AUTH_COOKIE_NAME)?.value?.trim() || null;
+  const token = headerToken && headerToken !== 'demo-jwt-token' ? headerToken : cookieToken;
 
-  // In development mode, allow testing APIs in Postman without a login token.
-  // Production (NODE_ENV !== 'development') always requires a valid Bearer JWT.
-  if (!token && process.env.NODE_ENV === 'development') {
+  // Optional dev bypass only when explicitly opted in via ALLOW_DEV_AUTH_BYPASS=true
+  if (!token && process.env.NODE_ENV === 'development' && process.env.ALLOW_DEV_AUTH_BYPASS === 'true') {
+    const adminUsername = process.env.ADMIN_USERNAME || 'admin';
     const devAdmin =
-      (await User.findOne({ role: 'ADMIN', isDeleted: { $ne: true }, isActive: true })) ||
-      (await User.findOne({ isDeleted: { $ne: true }, isActive: true }));
+      (await User.findOne({ username: new RegExp(`^${escapeRx(adminUsername)}$`, 'i'), isDeleted: { $ne: true }, isActive: true })) ||
+      (await User.findOne({ role: 'ADMIN', isDeleted: { $ne: true }, isActive: true }));
     if (devAdmin) return devAdmin;
-
-    return {
-      _id: 1,
-      username: 'admin',
-      fullName: 'ADMIN',
-      role: 'ADMIN',
-      permissionType: 'ALL',
-      isActive: true,
-      isDeleted: false,
-      can: () => true,
-    } as unknown as UserDocument;
   }
 
   if (!token) throw new HttpError(401, 'Login required');
