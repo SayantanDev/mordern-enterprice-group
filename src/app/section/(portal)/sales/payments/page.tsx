@@ -209,7 +209,7 @@ export default function SalesPaymentsPage() {
         </div>
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2563eb] px-4 text-[12px] font-semibold text-white shadow-sm transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           Search
         </button>
@@ -340,7 +340,7 @@ export default function SalesPaymentsPage() {
               setLimit(Number(e.target.value));
               setPage(1);
             }}
-            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[12px] text-slate-700 focus:border-[#6d3bd6] focus:outline-none focus:ring-2 focus:ring-[#6d3bd6]/20"
+            className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-[12px] text-slate-700 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
           >
             <option value={10}>10</option>
             <option value={20}>20</option>
@@ -355,7 +355,7 @@ export default function SalesPaymentsPage() {
           type="button"
           onClick={() => setPage((p) => Math.max(1, p - 1))}
           disabled={page <= 1 || loading}
-          className="h-8 rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="page-btn"
         >
           Previous
         </button>
@@ -376,11 +376,11 @@ export default function SalesPaymentsPage() {
                 type="button"
                 onClick={() => setPage(item)}
                 disabled={loading}
-                className={`h-8 min-w-[32px] rounded-lg border px-2.5 font-medium transition-colors ${
+                className={
                   item === page
-                    ? "border-[#6d3bd6] bg-[#6d3bd6] text-white shadow-sm shadow-[#6d3bd6]/30"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
+                    ? "page-btn-active"
+                    : "page-btn min-w-[32px] px-2.5"
+                }
               >
                 {item}
               </button>
@@ -391,7 +391,7 @@ export default function SalesPaymentsPage() {
           type="button"
           onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           disabled={page >= totalPages || loading}
-          className="h-8 rounded-lg border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          className="page-btn"
         >
           Next
         </button>

@@ -1,20 +1,52 @@
+import { NextResponse } from 'next/server';
 import { User } from '@/models';
-import { sign } from '@/middleware/auth';
+import { AUTH_COOKIE_NAME, sign } from '@/middleware/auth';
 import { bad, escapeRx, HttpError } from '@/utils/http';
 import type { ApiContext } from '@/utils/route';
 
 export async function login(ctx: ApiContext) {
-  const { username, password } = (ctx.body || {}) as { username?: string; password?: string };
+  const { username, password, rememberMe } = (ctx.body || {}) as {
+    username?: string;
+    password?: string;
+    rememberMe?: boolean;
+  };
   if (!username || !password) throw bad('username and password are required');
+
   const user = await User.findOne({
-    username: new RegExp(`^${escapeRx(username)}$`, 'i'),
+    username: new RegExp(`^${escapeRx(username.trim())}$`, 'i'),
     isDeleted: { $ne: true },
   }).select('+passwordHash');
+
   if (!user || !(await user.checkPassword(password))) {
     throw new HttpError(401, 'Invalid username or password');
   }
   if (!user.isActive) throw new HttpError(403, 'Account is deactivated');
-  return { token: sign(user), user, message: `WELCOME ${user.fullName}` };
+
+  const expiresIn = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '12h';
+  const maxAgeSeconds = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
+  const token = sign(user, expiresIn);
+
+  const res = NextResponse.json({ token, user, message: `WELCOME ${user.fullName}` });
+  res.cookies.set(AUTH_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: maxAgeSeconds,
+  });
+  return res;
+}
+
+export async function logout() {
+  const res = NextResponse.json({ ok: true, message: 'Logged out' });
+  res.cookies.set(AUTH_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 0,
+  });
+  return res;
 }
 
 export function me(ctx: ApiContext) {

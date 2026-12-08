@@ -756,13 +756,23 @@ export default function DynamicReportPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
+
               className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
+
+              placeholder="DATE FROM"
+              className="input-premium w-40 text-slate-700"
+
             />
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
+
               className="h-9 w-40 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-700 focus:border-[#2563eb] focus:outline-none"
+
+              placeholder="DATE TO"
+              className="input-premium w-40 text-slate-700"
+
             />
           </>
         )}
@@ -781,12 +791,13 @@ export default function DynamicReportPage() {
 
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
-          Search
+
+
         </button>
 
         {(config.supportsStatusFilter || normalizedSlug === "itemwise-sales") && (

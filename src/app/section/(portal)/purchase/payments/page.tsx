@@ -160,11 +160,11 @@ export default function ListSupplierPaymentPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
-          className="h-9 w-full max-w-sm rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+          className="input-premium w-full max-w-sm"
         />
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -283,14 +283,14 @@ export default function ListSupplierPaymentPage() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Previous
           </button>
           {total > 0 && (
             <button
               type="button"
-              className="h-8 min-w-[32px] rounded border border-[#2563eb] bg-[#2563eb] px-2.5 font-medium text-white"
+              className="page-btn-active"
             >
               {page}
             </button>
@@ -299,7 +299,7 @@ export default function ListSupplierPaymentPage() {
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Next
           </button>
@@ -392,7 +392,7 @@ export default function ListSupplierPaymentPage() {
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="rounded bg-[#2563eb] px-5 py-2 font-semibold text-white hover:bg-blue-700"
+                  className="btn-add px-5"
                 >
                   {editSaving ? "Saving..." : "Save"}
                 </button>

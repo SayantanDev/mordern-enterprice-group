@@ -2,14 +2,20 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #0f172a;
+  --brand-primary: #d97706;
+  --brand-secondary: #dc2626;
+  --brand-dark: #171717;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-primary: var(--brand-primary);
+  --color-secondary: var(--brand-secondary);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -22,7 +28,31 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@layer components {
+  .btn-search {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-amber-400/50 bg-gradient-to-r from-neutral-900 to-neutral-800 px-5 text-[12px] font-semibold tracking-[0.01em] text-amber-200 shadow-sm shadow-neutral-900/20 transition-all duration-150 hover:-translate-y-px hover:border-amber-400 hover:text-amber-100 hover:shadow-md hover:shadow-neutral-900/25 active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-add {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-[#d97706] via-[#ea580c] to-[#dc2626] px-4 text-[12px] font-semibold tracking-[0.01em] text-white shadow-sm shadow-amber-600/25 ring-1 ring-inset ring-amber-200/25 transition-all duration-150 hover:-translate-y-px hover:shadow-md hover:shadow-amber-600/30 hover:brightness-105 active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .input-premium {
+    @apply h-9 rounded-lg border border-slate-200/90 bg-slate-50/60 px-3 text-[12px] text-slate-800 placeholder:text-slate-400 transition-all duration-150 focus:border-amber-500 focus:bg-white focus:ring-2 focus:ring-amber-500/20 focus:outline-none;
+  }
+
+  .page-btn {
+    @apply h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 transition-colors hover:border-amber-400/60 hover:bg-amber-50/50 hover:text-amber-950 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .page-btn-active {
+    @apply h-8 min-w-[32px] cursor-pointer rounded-lg border border-amber-500/80 bg-gradient-to-r from-[#d97706] to-[#dc2626] px-2.5 text-[12px] font-semibold text-white shadow-sm shadow-amber-600/25;
+  }
 }
 
 @page {

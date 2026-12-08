@@ -275,12 +275,12 @@ export default function SalesReturnsPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
-          className="h-9 w-full max-w-sm rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+          className="input-premium w-full max-w-sm"
         />
 
         <button
           type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+          className="btn-search"
         >
           <svg
             className="h-3.5 w-3.5"
@@ -425,7 +425,7 @@ export default function SalesReturnsPage() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="page-btn"
           >
             Previous
           </button>
@@ -448,11 +448,11 @@ export default function SalesReturnsPage() {
                   type="button"
                   onClick={() => setPage(item)}
                   disabled={loading}
-                  className={`h-8 min-w-[32px] rounded border px-2.5 font-medium transition-colors ${
+                  className={
                     item === page
-                      ? "border-[#6d3bd6] bg-[#6d3bd6] text-white"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
+                      ? "page-btn-active"
+                      : "page-btn min-w-[32px] px-2.5"
+                  }
                 >
                   {item}
                 </button>
@@ -463,7 +463,7 @@ export default function SalesReturnsPage() {
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className="page-btn"
           >
             Next
           </button>
@@ -569,7 +569,7 @@ export default function SalesReturnsPage() {
                                     )
                                   );
                                 }}
-                                className="h-8 w-24 rounded border border-slate-300 px-2 text-right text-xs focus:border-[#2563eb] focus:outline-none disabled:bg-slate-100"
+                                className="h-8 w-24 rounded-lg border border-slate-300 px-2 text-right text-xs focus:border-amber-500 focus:outline-none disabled:bg-slate-100"
                               />
                             </td>
                           </tr>
@@ -590,7 +590,7 @@ export default function SalesReturnsPage() {
                     value={returnRemarks}
                     onChange={(e) => setReturnRemarks(e.target.value)}
                     placeholder="Optional remarks"
-                    className="h-9 w-full rounded border border-slate-300 px-3 text-xs focus:border-[#2563eb] focus:outline-none"
+                    className="input-premium w-full"
                   />
                 </div>
                 <div className="flex items-end justify-end">
@@ -611,7 +611,7 @@ export default function SalesReturnsPage() {
                 <button
                   type="submit"
                   disabled={submitting || modalLoading}
-                  className="rounded bg-[#2563eb] px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="btn-add px-5"
                 >
                   {submitting ? "Submitting..." : "Submit Return"}
                 </button>
