@@ -75,7 +75,7 @@ const NAV_MENUS: NavMenu[] = [
     ),
     items: [
       { label: "Add Expense", href: "/section/expenses/add-expense" },
-      { label: "List Expenses", href: "/section/expenses/list-expenses" },
+      { label: "List Expenses", href: "/section/expenses/list-expense" },
     ],
   },
   {
