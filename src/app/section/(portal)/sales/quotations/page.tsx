@@ -6,6 +6,7 @@ import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import UpdateSalesQuotationModal from "@/components/UpdateSalesQuotationModal";
 
 function PrinterIcon() {
   return (
@@ -110,6 +111,7 @@ export default function ListSalesQuotationPage() {
     string,
     unknown
   > | null>(null);
+  const [editQuotationId, setEditQuotationId] = useState<string | null>(null);
   const [convertTarget, setConvertTarget] = useState<{
     id: string;
     quotNo?: string;
@@ -400,7 +402,50 @@ export default function ListSalesQuotationPage() {
 
                 return (
                   <tr key={rowId} className="hover:bg-slate-50/70">
-                    <td className="border-r border-slate-200 px-3 py-3" />
+                    <td className="border-r border-slate-200 px-3 py-3 text-center">
+                      {!isInvoiced ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditQuotationId(rowId)}
+                          title={`Edit ${quotNo}`}
+                          aria-label={`Edit ${quotNo}`}
+                          className="inline-flex cursor-pointer items-center justify-center text-[#54b800] hover:opacity-80"
+                        >
+                          <svg
+                            className="h-4 w-4"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                            />
+                          </svg>
+                        </button>
+                      ) : (
+                        <span
+                          title="Converted to Sales Invoice (locked)"
+                          className="inline-flex items-center justify-center text-slate-300"
+                        >
+                          <svg
+                            className="h-3.5 w-3.5"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                            />
+                          </svg>
+                        </span>
+                      )}
+                    </td>
                     <td className="border-r border-slate-200 px-3 py-3">
                       <button
                         type="button"
@@ -859,6 +904,20 @@ export default function ListSalesQuotationPage() {
         loading={converting}
         onConfirm={confirmConvert}
         onCancel={() => setConvertTarget(null)}
+      />
+
+      <UpdateSalesQuotationModal
+        quotationId={editQuotationId}
+        onClose={() => setEditQuotationId(null)}
+        onSaved={() =>
+          fetchQuotations({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            referredBy: referredByFilter || undefined,
+          })
+        }
+        onToast={showToast}
       />
     </div>
   );

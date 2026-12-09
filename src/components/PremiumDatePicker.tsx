@@ -417,7 +417,7 @@ export default function PremiumDatePicker({
             if (!open) openCalendar();
           }}
           onKeyDown={handleInputKeyDown}
-          className="h-full w-full min-w-0 cursor-pointer bg-transparent text-[12px] font-medium tabular-nums text-slate-800 placeholder:font-normal placeholder:tracking-wide placeholder:text-slate-400 focus:outline-none"
+          className="h-full w-full min-w-0 cursor-pointer bg-transparent text-[12px] font-semibold tabular-nums text-slate-800 placeholder:font-medium placeholder:tracking-wide placeholder:text-slate-400 focus:outline-none"
         />
 
         {value && !disabled && (

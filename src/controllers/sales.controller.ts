@@ -295,7 +295,11 @@ const baseQuotations = crud(M.SalesQuotation, {
     if (body.referredBy) {
       const r = await M.ReferredBy.findById(Number(body.referredBy));
       if (!r) throw bad('referredBy not found');
+      body.referredBy = r._id;
       body.referredByName = r.name;
+    } else if ('referredBy' in body && !body.referredBy && !body.referredByName) {
+      body.referredBy = null;
+      body.referredByName = '';
     } else if (body.referredByName && !existing?.referredBy) {
       const r = await new M.ReferredBy({
         name: body.referredByName,

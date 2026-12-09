@@ -34,7 +34,7 @@ export default function ModuleSidebar() {
       <div className="space-y-6">
         {visibleGroups.map((group) => (
           <div key={group.heading}>
-            <h3 className="mb-2 px-2.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-slate-400">
+            <h3 className="mb-2 px-2.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-500">
               {group.heading}
             </h3>
             <ul className="space-y-1">
@@ -46,8 +46,8 @@ export default function ModuleSidebar() {
                       href={item.href}
                       className={`group flex items-center justify-between rounded-lg px-3 py-2 text-[12.5px] transition-all duration-150 ${
                         isActive
-                          ? "bg-gradient-to-r from-amber-500/14 via-amber-400/8 to-red-500/8 font-semibold text-amber-950 ring-1 ring-amber-500/30 shadow-[0_1px_2px_rgba(217,119,6,0.08)]"
-                          : "font-medium text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-2xs"
+                          ? "bg-gradient-to-r from-amber-500/14 via-amber-400/8 to-red-500/8 font-bold text-amber-950 ring-1 ring-amber-500/30 shadow-[0_1px_2px_rgba(217,119,6,0.08)]"
+                          : "font-semibold text-slate-600 hover:bg-white hover:text-slate-900 hover:shadow-2xs"
                       }`}
                     >
                       <span className="flex items-center gap-2.5">

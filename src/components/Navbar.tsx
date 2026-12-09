@@ -230,10 +230,10 @@ export default function Navbar({ userName }: NavbarProps) {
             const isOpen = openMenu === menu.key;
 
             const navBtnClass = isActive
-              ? "bg-gradient-to-r from-amber-500/14 via-amber-400/10 to-red-500/10 text-amber-950 font-semibold ring-1 ring-amber-500/35 shadow-[0_1px_2px_rgba(217,119,6,0.1)]"
+              ? "bg-gradient-to-r from-amber-500/14 via-amber-400/10 to-red-500/10 text-amber-950 font-bold ring-1 ring-amber-500/35 shadow-[0_1px_2px_rgba(217,119,6,0.1)]"
               : isOpen
-                ? "bg-slate-100/90 text-slate-900 font-medium"
-                : "text-slate-600 font-medium hover:bg-slate-100/75 hover:text-slate-900";
+                ? "bg-slate-100/90 text-slate-900 font-semibold"
+                : "text-slate-700 font-semibold hover:bg-slate-100/75 hover:text-slate-900";
 
             if (menu.href && !menu.items) {
               return (
@@ -291,8 +291,8 @@ export default function Navbar({ userName }: NavbarProps) {
                           onClick={() => setOpenMenu(null)}
                           className={`flex items-center justify-between rounded-lg px-3 py-2 text-[12.5px] transition-colors ${
                             subActive
-                              ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-semibold text-amber-950"
-                              : "font-medium text-slate-700 hover:bg-slate-100/80 hover:text-slate-900"
+                              ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-bold text-amber-950"
+                              : "font-semibold text-slate-700 hover:bg-slate-100/80 hover:text-slate-900"
                           }`}
                         >
                           <span>{sub.label}</span>
@@ -321,11 +321,11 @@ export default function Navbar({ userName }: NavbarProps) {
                 <BrandLogo size="sm" rounded />
                 <span className="absolute right-0 bottom-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
               </div>
-              <span className="hidden text-xs font-semibold tracking-wide text-slate-800 sm:inline">
+              <span className="hidden text-xs font-bold tracking-wide text-slate-800 sm:inline">
                 {displayName}
               </span>
               {user?.role && (
-                <span className="hidden rounded-md border border-amber-400/40 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300 md:inline">
+                <span className="hidden rounded-md border border-amber-400/40 bg-neutral-900 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 md:inline">
                   {user.role}
                 </span>
               )}
@@ -343,8 +343,8 @@ export default function Navbar({ userName }: NavbarProps) {
             {profileOpen && (
               <div className="absolute right-0 mt-2 w-56 rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-xl shadow-slate-900/10 backdrop-blur-md">
                 <div className="mb-1 border-b border-slate-100 px-3 py-2">
-                  <p className="text-xs font-semibold text-slate-900">{displayName}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <p className="text-xs font-bold text-slate-900">{displayName}</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-slate-500">
                     @{user?.username || "-"} · {user?.role || "-"}
                   </p>
                 </div>
@@ -354,14 +354,14 @@ export default function Navbar({ userName }: NavbarProps) {
                     setProfileOpen(false);
                     setPwOpen(true);
                   }}
-                  className="block w-full rounded-lg px-3 py-2 text-left text-[12.5px] font-medium text-slate-700 transition-colors hover:bg-slate-100/80"
+                  className="block w-full rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100/80"
                 >
                   Change Password
                 </button>
                 <button
                   type="button"
                   onClick={logout}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-medium text-red-600 transition-colors hover:bg-red-50"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-red-600 transition-colors hover:bg-red-50"
                 >
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
@@ -404,9 +404,9 @@ export default function Navbar({ userName }: NavbarProps) {
                   key={menu.key}
                   href={defaultHref}
                   onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
                     isActive
-                      ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-semibold text-amber-950 ring-1 ring-amber-500/30"
+                      ? "bg-gradient-to-r from-amber-500/14 to-red-500/8 font-bold text-amber-950 ring-1 ring-amber-500/30"
                       : "text-slate-700 hover:bg-slate-50"
                   }`}
                 >

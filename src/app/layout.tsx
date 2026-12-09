@@ -25,9 +25,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-sans antialiased selection:bg-amber-400/25 selection:text-neutral-900">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col font-sans antialiased selection:bg-amber-400/25 selection:text-neutral-900"
+      >
         {children}
       </body>
     </html>
