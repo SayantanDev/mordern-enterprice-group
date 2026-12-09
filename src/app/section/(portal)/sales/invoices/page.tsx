@@ -6,6 +6,7 @@ import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
 import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
 import PayNowModal, { type PayNowModalTarget } from "@/components/PayNowModal";
 import AssignStaffModal from "@/components/AssignStaffModal";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiSalesLine {
@@ -504,28 +505,26 @@ export default function SalesInvoicesPage() {
           className="input-premium min-w-[220px] flex-1"
         />
 
-        <input
-          type={dateFrom ? "date" : "text"}
+        <PremiumDatePicker
           value={dateFrom}
-          onFocus={(e) => (e.target.type = "date")}
-          onBlur={(e) => {
-            if (!e.target.value) e.target.type = "text";
-          }}
-          onChange={(e) => setDateFrom(e.target.value)}
+          onChange={setDateFrom}
           placeholder="DATE FROM"
-          className="input-premium w-36 text-slate-700"
+          ariaLabel="Date From"
+          headerLabel="Date From"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="w-40"
         />
 
-        <input
-          type={dateTo ? "date" : "text"}
+        <PremiumDatePicker
           value={dateTo}
-          onFocus={(e) => (e.target.type = "date")}
-          onBlur={(e) => {
-            if (!e.target.value) e.target.type = "text";
-          }}
-          onChange={(e) => setDateTo(e.target.value)}
+          onChange={setDateTo}
           placeholder="DATE TO"
-          className="input-premium w-36 text-slate-700"
+          ariaLabel="Date To"
+          headerLabel="Date To"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="w-40"
         />
 
         <button

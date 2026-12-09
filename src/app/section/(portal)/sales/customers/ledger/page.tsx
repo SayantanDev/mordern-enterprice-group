@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 interface CustomerOption {
   _id: number;
@@ -175,25 +176,29 @@ function CustomerLedgerContent() {
           />
         </div>
 
-        <div className="relative w-full sm:w-[240px]">
-          <input
-            type="date"
-            aria-label="Date From"
+        <div className="w-full sm:w-[210px]">
+          <PremiumDatePicker
             value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
+            onChange={setFromDate}
             placeholder="DATE FROM"
-            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
+            ariaLabel="Date From"
+            headerLabel="Date From"
+            rangeStart={fromDate}
+            rangeEnd={toDate}
+            className="w-full"
           />
         </div>
 
-        <div className="relative w-full sm:w-[240px]">
-          <input
-            type="date"
-            aria-label="Date To"
+        <div className="w-full sm:w-[210px]">
+          <PremiumDatePicker
             value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
+            onChange={setToDate}
             placeholder="DATE TO"
-            className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-[12px] text-slate-700 focus:border-blue-500 focus:outline-none"
+            ariaLabel="Date To"
+            headerLabel="Date To"
+            rangeStart={fromDate}
+            rangeEnd={toDate}
+            className="w-full"
           />
         </div>
 

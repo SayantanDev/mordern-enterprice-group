@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ColumnDef {
@@ -756,19 +757,25 @@ export default function DynamicReportPage() {
 
         {config.supportsDateRange && (
           <>
-            <input
-              type="date"
+            <PremiumDatePicker
               value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
+              onChange={setDateFrom}
               placeholder="DATE FROM"
-              className="input-premium w-40 text-slate-700"
+              ariaLabel="Date From"
+              headerLabel="Date From"
+              rangeStart={dateFrom}
+              rangeEnd={dateTo}
+              className="w-40"
             />
-            <input
-              type="date"
+            <PremiumDatePicker
               value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
+              onChange={setDateTo}
               placeholder="DATE TO"
-              className="input-premium w-40 text-slate-700"
+              ariaLabel="Date To"
+              headerLabel="Date To"
+              rangeStart={dateFrom}
+              rangeEnd={dateTo}
+              className="w-40"
             />
           </>
         )}
