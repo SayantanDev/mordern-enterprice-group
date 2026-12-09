@@ -2,193 +2,181 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
-import { ACCESS_AREAS, type AuthUser } from "@/utils/permissions";
 
-interface UserRecord extends AuthUser {
-  mustResetPassword?: boolean;
-  createdAt?: string;
-}
+const ROLES = ["ADMIN", "MANAGER", "SALES", "TELECALLER", "STAFF"];
+const ACCESS_OPTIONS = [
+  "ITEM",
+  "SALES",
+  "SALES RETURN",
+  "QUOTATION",
+  "CUSTOMER",
+  "REFERRED BY",
+  "PURCHASE",
+  "PURCHASE PAYMENT",
+  "PURCHASE RETURN",
+  "SUPPLIER",
+  "EXPENSE",
+  "REPORT",
+];
 
-const ROLE_OPTIONS = ["ADMIN", "MANAGER", "SALES", "STAFF", "TELECALLER"];
-
-interface UserFormState {
-  id?: number;
+interface UserRow {
+  _id: number;
   fullName: string;
+  contactNo?: string;
   username: string;
-  password: string;
-  contactNo: string;
-  empId: string;
   role: string;
   permissionType: "ALL" | "CUSTOM";
-  access: string[];
+  access?: string[];
+  isActive: boolean;
 }
 
-const EMPTY_FORM: UserFormState = {
-  fullName: "",
-  username: "",
-  password: "",
-  contactNo: "",
-  empId: "",
-  role: "STAFF",
-  permissionType: "CUSTOM",
-  access: [],
-};
+export default function UserMasterPage() {
+  const [fullName, setFullName] = useState("");
+  const [contactNo, setContactNo] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("");
+  const [permissionType, setPermissionType] = useState<"" | "ALL" | "CUSTOM">("");
+  const [access, setAccess] = useState<string[]>([]);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
-export default function UserManagementPage() {
-  const [users, setUsers] = useState<UserRecord[]>([]);
+  const [rows, setRows] = useState<UserRow[]>([]);
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const [total, setTotal] = useState(0);
+
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [form, setForm] = useState<UserFormState>(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  function showToast(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
-  }
-
-  const fetchUsers = useCallback(async (q = "") => {
+  const fetchUsers = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ limit: "200" });
-      if (q.trim()) params.set("search", q.trim());
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+      });
+      if (search.trim()) params.set("search", search.trim());
       const res = await fetch(`/api/users?${params.toString()}`, {
         headers: getClientAuthHeaders(),
-        cache: "no-store",
       });
-      const json = (await res.json().catch(() => ({}))) as {
-        data?: UserRecord[];
-        message?: string;
-      };
-      if (!res.ok) throw new Error(json.message || "Failed to load users");
-      setUsers(json.data || []);
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || `Failed to load users (${res.status})`);
+      }
+      setRows(Array.isArray(json.data) ? json.data : []);
+      setTotal(Number(json.total ?? 0));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users");
+      setRows([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, search]);
 
   useEffect(() => {
-    let active = true;
-    fetch("/api/users?limit=200", {
-      headers: getClientAuthHeaders(),
-      cache: "no-store",
-    })
-      .then(async (res) => {
-        const json = (await res.json().catch(() => ({}))) as {
-          data?: UserRecord[];
-          message?: string;
-        };
-        if (!res.ok) throw new Error(json.message || "Failed to load users");
-        return json.data || [];
-      })
-      .then((data) => {
-        if (active) setUsers(data);
-      })
-      .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : "Failed to load users");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    fetchUsers();
+  }, [fetchUsers]);
 
-  function openCreate() {
-    setForm(EMPTY_FORM);
-    setFormError(null);
-    setModalOpen(true);
+  function resetForm() {
+    setEditingId(null);
+    setFullName("");
+    setContactNo("");
+    setUsername("");
+    setPassword("");
+    setRole("");
+    setPermissionType("");
+    setAccess([]);
   }
 
-  function openEdit(u: UserRecord) {
-    setForm({
-      id: u._id,
-      fullName: u.fullName || "",
-      username: u.username || "",
-      password: "",
-      contactNo: u.contactNo || "",
-      empId: u.empId || "",
-      role: u.role || "STAFF",
-      permissionType: u.permissionType === "ALL" ? "ALL" : "CUSTOM",
-      access: Array.isArray(u.access) ? u.access : [],
-    });
-    setFormError(null);
-    setModalOpen(true);
+  function startEdit(u: UserRow) {
+    setEditingId(u._id);
+    setFullName(u.fullName || "");
+    setContactNo(u.contactNo || "");
+    setUsername(u.username || "");
+    setPassword("");
+    setRole(u.role || "");
+    setPermissionType(u.permissionType || "ALL");
+    setAccess(Array.isArray(u.access) ? u.access : []);
+    setError(null);
   }
 
-  function toggleAccessArea(area: string) {
-    setForm((prev) => ({
-      ...prev,
-      access: prev.access.includes(area)
-        ? prev.access.filter((a) => a !== area)
-        : [...prev.access, area],
-    }));
+  function toggleAccess(item: string) {
+    setAccess((prev) =>
+      prev.includes(item) ? prev.filter((x) => x !== item) : [...prev, item]
+    );
   }
 
-  async function handleSave(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setFormError(null);
-    const isEdit = Boolean(form.id);
+    if (!fullName.trim()) {
+      setError("Full Name is required.");
+      return;
+    }
+    if (!username.trim()) {
+      setError("Username is required.");
+      return;
+    }
+    if (!editingId && !password) {
+      setError("Password is required.");
+      return;
+    }
+    if (!role) {
+      setError("User Role is required.");
+      return;
+    }
+    if (!permissionType) {
+      setError("Permission Type is required.");
+      return;
+    }
 
-    if (!form.fullName.trim() || !form.username.trim()) {
-      setFormError("Full name and username are required.");
-      return;
-    }
-    if (!isEdit && form.password.length < 6) {
-      setFormError("Password must be at least 6 characters.");
-      return;
-    }
-    if (isEdit && form.password && form.password.length < 6) {
-      setFormError("New password must be at least 6 characters.");
-      return;
-    }
-
-    setSaving(true);
+    setSubmitting(true);
+    setError(null);
     try {
       const payload: Record<string, unknown> = {
-        fullName: form.fullName.trim(),
-        username: form.username.trim(),
-        contactNo: form.contactNo.trim() || undefined,
-        empId: form.empId.trim() || undefined,
-        role: form.role,
-        permissionType: form.role === "ADMIN" ? "ALL" : form.permissionType,
-        access:
-          form.role === "ADMIN" || form.permissionType === "ALL"
-            ? [...ACCESS_AREAS]
-            : form.access,
+        fullName: fullName.trim(),
+        contactNo: contactNo.trim() || undefined,
+        username: username.trim(),
+        role,
+        permissionType,
+        access: permissionType === "CUSTOM" ? access : [],
       };
-      if (form.password) payload.password = form.password;
+      if (password) payload.password = password;
 
-      const res = await fetch(isEdit ? `/api/users/${form.id}` : "/api/users", {
-        method: isEdit ? "PUT" : "POST",
+      const url = editingId ? `/api/users/${editingId}` : "/api/users";
+      const method = editingId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(json.message || "Failed to save user");
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || `Failed to save user (${res.status})`);
+      }
 
-      setModalOpen(false);
-      showToast(isEdit ? "User updated" : "User created");
-      fetchUsers(search);
+      setToast(editingId ? "User updated successfully" : "User created successfully");
+      window.setTimeout(() => setToast(null), 2500);
+      resetForm();
+      if (page !== 1) setPage(1);
+      else fetchUsers();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Failed to save user");
+      setError(err instanceof Error ? err.message : "Failed to save user");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   }
 
-  async function handleToggleActive(u: UserRecord) {
+  async function handleToggleActive(u: UserRow) {
+    setTogglingId(u._id);
+    setError(null);
     try {
       const res = await fetch(`/api/users/${u._id}/active`, {
         method: "POST",
@@ -198,347 +186,328 @@ export default function UserManagementPage() {
         },
         body: JSON.stringify({ isActive: !u.isActive }),
       });
-      const json = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(json.message || "Failed to update status");
-      setUsers((prev) =>
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to update user status");
+      }
+      setRows((prev) =>
         prev.map((row) =>
           row._id === u._id ? { ...row, isActive: !u.isActive } : row
         )
       );
-      showToast(`${u.username} ${!u.isActive ? "activated" : "deactivated"}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to update status");
+      setError(err instanceof Error ? err.message : "Failed to update status");
+    } finally {
+      setTogglingId(null);
     }
   }
 
-  const allChecked = form.role === "ADMIN" || form.permissionType === "ALL";
+  const totalPages = Math.max(1, Math.ceil(total / limit));
 
   return (
-    <div className="bg-white px-5 py-6 sm:px-8">
+    <div className="min-h-[calc(100vh-140px)] bg-white p-6">
+      <h1 className="mb-5 text-[26px] font-semibold tracking-tight text-slate-900">
+        User
+      </h1>
+
       {toast && (
-        <div className="fixed right-5 bottom-5 z-50 rounded-md bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
+        <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-700">
           {toast}
         </div>
       )}
 
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
-            User &amp; Role Management
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Manage login accounts, roles, passwords, and module permissions.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openCreate}
-          className="btn-add"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          <span>Add User</span>
-        </button>
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          fetchUsers(search);
-        }}
-        className="mb-5 flex flex-wrap items-center gap-3"
-      >
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search by full name, username, contact..."
-          className="input-premium min-w-[240px] flex-1"
-        />
-        <button
-          type="submit"
-          className="btn-search"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          Search
-        </button>
-      </form>
-
       {error && (
-        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto border border-slate-200">
-        <table className="w-full min-w-[820px] border-collapse text-left">
-          <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
-              <th className="border-r border-slate-200 px-3 py-3">ID</th>
-              <th className="border-r border-slate-200 px-3 py-3">USERNAME</th>
-              <th className="border-r border-slate-200 px-3 py-3">FULL NAME</th>
-              <th className="border-r border-slate-200 px-3 py-3">ROLE</th>
-              <th className="border-r border-slate-200 px-3 py-3">PERMISSIONS</th>
-              <th className="border-r border-slate-200 px-3 py-3">STATUS</th>
-              <th className="px-3 py-3 text-right">ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 text-[12px]">
-            {loading ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
-                  Loading users...
-                </td>
-              </tr>
-            ) : users.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-8 text-center text-sm text-slate-500">
-                  No users found.
-                </td>
-              </tr>
-            ) : (
-              users.map((u) => (
-                <tr key={u._id} className="hover:bg-slate-50/70">
-                  <td className="border-r border-slate-200 px-3 py-3 font-mono text-slate-500">
-                    #{u._id}
-                  </td>
-                  <td className="border-r border-slate-200 px-3 py-3 font-semibold text-slate-900">
-                    {u.username}
-                  </td>
-                  <td className="border-r border-slate-200 px-3 py-3 text-slate-700">
-                    {u.fullName}
-                  </td>
-                  <td className="border-r border-slate-200 px-3 py-3">
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold uppercase text-slate-700">
-                      {u.role}
-                    </span>
-                  </td>
-                  <td className="border-r border-slate-200 px-3 py-3">
-                    {u.role === "ADMIN" || u.permissionType === "ALL" ? (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-500/20">
-                        ALL ACCESS
-                      </span>
-                    ) : u.access?.length ? (
-                      <div className="flex flex-wrap gap-1">
-                        {u.access.map((a) => (
-                          <span
-                            key={a}
-                            className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
-                          >
-                            {a}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-slate-400">None</span>
-                    )}
-                  </td>
-                  <td className="border-r border-slate-200 px-3 py-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleActive(u)}
-                      className={`rounded px-2.5 py-1 text-[10.5px] font-semibold uppercase ${
-                        u.isActive
-                          ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                          : "bg-red-100 text-red-700 hover:bg-red-200"
-                      }`}
-                    >
-                      {u.isActive ? "Active" : "Inactive"}
-                    </button>
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(u)}
-                      className="rounded border border-slate-300 px-3 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {modalOpen && (
-        <div
-          onClick={() => setModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-xl"
-          >
-            <h2 className="text-base font-bold text-slate-900">
-              {form.id ? `Edit User #${form.id}` : "Create User"}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        {/* Left: Add / Edit User */}
+        <div className="lg:col-span-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
+              {editingId ? "EDIT USER" : "ADD USER"}
             </h2>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="text-xs font-medium text-slate-500 hover:text-slate-800"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
 
-            {formError && (
-              <div className="mt-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {formError}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Full Name <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="FULL NAME"
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Contact No.
+              </label>
+              <input
+                type="text"
+                value={contactNo}
+                onChange={(e) => setContactNo(e.target.value)}
+                placeholder="CONTACT NO."
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Username <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="USERNAME"
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Password {!editingId && <span className="text-red-500">*</span>}
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={editingId ? "LEAVE BLANK TO KEEP" : "PASSWORD"}
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                User Role <span className="text-red-500">*</span>
+              </label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              >
+                <option value="">SELECT USER ROLE</option>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Permission Type<span className="text-red-500">*</span>
+              </label>
+              <select
+                value={permissionType}
+                onChange={(e) =>
+                  setPermissionType(e.target.value as "" | "ALL" | "CUSTOM")
+                }
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              >
+                <option value="">SELECT PERMSSION TYPE</option>
+                <option value="ALL">ALL</option>
+                <option value="CUSTOM">CUSTOM</option>
+              </select>
+            </div>
+
+            {permissionType === "CUSTOM" && (
+              <div className="grid grid-cols-12 items-start gap-3">
+                <label className="col-span-4 pt-1 text-[12px] font-medium text-slate-700">
+                  User Access
+                </label>
+                <div className="col-span-8 grid grid-cols-2 gap-2 rounded border border-slate-200 p-3">
+                  {ACCESS_OPTIONS.map((item) => (
+                    <label
+                      key={item}
+                      className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={access.includes(item)}
+                        onChange={() => toggleAccess(item)}
+                        className="h-3.5 w-3.5 accent-[#5b4ce6]"
+                      />
+                      <span>{item}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
             )}
 
-            <form onSubmit={handleSave} className="mt-4 space-y-3.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Full Name
-                  </label>
-                  <input
-                    type="text"
-                    value={form.fullName}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, fullName: e.target.value }))
-                    }
-                    className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Username
-                  </label>
-                  <input
-                    type="text"
-                    value={form.username}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, username: e.target.value }))
-                    }
-                    className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
-              </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="h-9 min-w-[130px] rounded bg-[#5b4ce6] px-6 text-[12.5px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {submitting ? "Saving..." : editingId ? "Update" : "Submit"}
+              </button>
+            </div>
+          </form>
+        </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    {form.id ? "New Password (optional)" : "Password"}
-                  </label>
-                  <input
-                    type="password"
-                    value={form.password}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, password: e.target.value }))
-                    }
-                    placeholder={form.id ? "Leave blank to keep current" : "Min 6 characters"}
-                    className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Contact No
-                  </label>
-                  <input
-                    type="text"
-                    value={form.contactNo}
-                    onChange={(e) =>
-                      setForm((p) => ({ ...p, contactNo: e.target.value }))
-                    }
-                    className="h-9 w-full rounded border border-slate-300 px-3 text-sm focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
-              </div>
+        {/* Right: List Users */}
+        <div className="lg:col-span-7">
+          <h2 className="mb-3 text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
+            LIST USER
+          </h2>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Role
-                  </label>
-                  <select
-                    value={form.role}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        role: e.target.value,
-                        permissionType:
-                          e.target.value === "ADMIN" ? "ALL" : p.permissionType,
-                      }))
-                    }
-                    className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm focus:border-amber-500 focus:outline-none"
-                  >
-                    {ROLE_OPTIONS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+          <div className="mb-3">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="SEARCH FOR..."
+              className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+            />
+          </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Permission Type
-                  </label>
-                  <select
-                    value={form.role === "ADMIN" ? "ALL" : form.permissionType}
-                    disabled={form.role === "ADMIN"}
-                    onChange={(e) =>
-                      setForm((p) => ({
-                        ...p,
-                        permissionType: e.target.value as "ALL" | "CUSTOM",
-                      }))
-                    }
-                    className="h-9 w-full rounded border border-slate-300 bg-white px-3 text-sm focus:border-amber-500 focus:outline-none disabled:bg-slate-100"
-                  >
-                    <option value="ALL">ALL (Full Module Access)</option>
-                    <option value="CUSTOM">CUSTOM (Selected Areas)</option>
-                  </select>
-                </div>
-              </div>
+          <div className="overflow-x-auto border border-slate-200">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
+                  <th className="w-12 border-r border-slate-200 px-3 py-3 text-center" />
+                  <th className="border-r border-slate-200 px-3 py-3">USER NAME</th>
+                  <th className="border-r border-slate-200 px-3 py-3">NAME</th>
+                  <th className="border-r border-slate-200 px-3 py-3">USER ACCESS</th>
+                  <th className="w-28 px-3 py-3 text-center">STATUS</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
+                      Loading users...
+                    </td>
+                  </tr>
+                ) : rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-sm text-slate-500">
+                      No users found.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((u) => (
+                    <tr key={u._id} className="align-top hover:bg-slate-50/70">
+                      <td className="border-r border-slate-200 px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => startEdit(u)}
+                          title="Edit User"
+                          className="inline-flex items-center justify-center text-emerald-600 hover:text-emerald-800"
+                        >
+                          <svg
+                            className="h-4 w-4"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                            />
+                          </svg>
+                        </button>
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-3">
+                        <div className="uppercase text-slate-800">{u.username}</div>
+                        <div className="mt-0.5 text-[11px] font-bold uppercase text-slate-700">
+                          {u.role}
+                        </div>
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-3 uppercase">
+                        {u.fullName}
+                      </td>
+                      <td className="border-r border-slate-200 px-3 py-3 text-[10.5px] leading-relaxed text-slate-700">
+                        {u.permissionType === "ALL"
+                          ? "ALL"
+                          : Array.isArray(u.access) && u.access.length > 0
+                            ? u.access.join(", ")
+                            : ""}
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          disabled={togglingId === u._id}
+                          onClick={() => handleToggleActive(u)}
+                          className={`inline-flex items-center gap-1 rounded px-3 py-1.5 text-[11px] font-semibold text-white transition-colors disabled:opacity-50 ${
+                            u.isActive
+                              ? "bg-[#2563eb] hover:bg-blue-700"
+                              : "bg-[#dc2626] hover:bg-red-700"
+                          }`}
+                        >
+                          {u.isActive ? "✓ Active" : "× Deactive"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
 
-              <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-700">
-                  Module Access Areas
-                </label>
-                <div className="grid grid-cols-2 gap-2 rounded border border-slate-200 bg-slate-50/70 p-3 sm:grid-cols-3">
-                  {ACCESS_AREAS.map((area) => {
-                    const checked = allChecked || form.access.includes(area);
-                    return (
-                      <label
-                        key={area}
-                        className="flex cursor-pointer items-center gap-2 text-[11.5px] font-medium text-slate-700"
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={allChecked}
-                          checked={checked}
-                          onChange={() => toggleAccessArea(area)}
-                          className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
-                        />
-                        <span>{area}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
+            <span>
+              Showing{" "}
+              <strong className="font-semibold text-slate-800">
+                {total === 0 ? 0 : (page - 1) * limit + 1}
+              </strong>{" "}
+              to{" "}
+              <strong className="font-semibold text-slate-800">
+                {Math.min(page * limit, total)}
+              </strong>{" "}
+              of{" "}
+              <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+              entries
+            </span>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded border border-slate-300 px-4 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="btn-add"
-                >
-                  {saving ? "Saving..." : form.id ? "Save Changes" : "Create User"}
-                </button>
-              </div>
-            </form>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="inline-flex h-8 min-w-[32px] items-center justify-center rounded bg-[#2563eb] px-2.5 font-semibold text-white">
+                {page}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

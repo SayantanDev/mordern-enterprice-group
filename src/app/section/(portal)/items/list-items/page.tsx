@@ -1,0 +1,355 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { getClientAuthHeaders } from "@/utils/clientAuth";
+
+interface ItemRow {
+  _id: number;
+  name: string;
+  type: "Product" | "Accessories" | "Service";
+  size?: string;
+  openingStock?: number;
+  wholesalePrice?: number;
+  salesPrice?: number;
+  category?: { _id?: number; name?: string } | number | null;
+}
+
+export default function ListItemsPage() {
+  const [rows, setRows] = useState<ItemRow[]>([]);
+  const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const [total, setTotal] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const fetchItems = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({
+        populate: "1",
+        page: String(page),
+        limit: String(limit),
+      });
+      if (appliedSearch.trim()) {
+        params.set("search", appliedSearch.trim());
+      }
+      const res = await fetch(`/api/items?${params.toString()}`, {
+        headers: getClientAuthHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || `Failed to load items (${res.status})`);
+      }
+      setRows(Array.isArray(json.data) ? json.data : []);
+      setTotal(Number(json.total ?? 0));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load items");
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [page, appliedSearch]);
+
+  useEffect(() => {
+    fetchItems();
+  }, [fetchItems]);
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setPage(1);
+    setAppliedSearch(search);
+  }
+
+  async function handleDelete(item: ItemRow) {
+    if (!window.confirm(`Delete item "${item.name}"?`)) return;
+    setDeletingId(item._id);
+    try {
+      const res = await fetch(`/api/items/${item._id}`, {
+        method: "DELETE",
+        headers: getClientAuthHeaders(),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "Failed to delete item");
+      }
+      fetchItems();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete item");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function handleDownload() {
+    try {
+      const params = new URLSearchParams({ populate: "1", limit: "all" });
+      if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
+      const res = await fetch(`/api/items?${params.toString()}`, {
+        headers: getClientAuthHeaders(),
+      });
+      const json = await res.json();
+      const allRows: ItemRow[] = Array.isArray(json.data) ? json.data : rows;
+      const headers = [
+        "MODEL NAME",
+        "ITEM TYPE",
+        "ITEM SIZE",
+        "IN STOCK",
+        "WHOLE SALE PRICE",
+        "SALES PRICE",
+        "CATEGORY",
+      ];
+      const lines = [
+        headers.join(","),
+        ...allRows.map((r) => {
+          const catName =
+            r.category && typeof r.category === "object"
+              ? r.category.name || ""
+              : "";
+          return [
+            r.name || "",
+            (r.type || "").toUpperCase(),
+            r.size || "",
+            r.type === "Accessories" ? String(r.openingStock ?? 0) : "",
+            String(r.wholesalePrice ?? 0),
+            String(r.salesPrice ?? 0),
+            catName,
+          ]
+            .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+            .join(",");
+        }),
+      ];
+      const blob = new Blob([lines.join("\n")], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "items-list.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("Failed to download items list");
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+
+  return (
+    <div className="min-h-[calc(100vh-140px)] bg-white p-6">
+      {/* Header */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[26px] font-semibold tracking-tight text-slate-900">
+          List Items List
+        </h1>
+        <Link
+          href="/section/items/add-item"
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+        >
+          <span>+</span> Add Items List
+        </Link>
+      </div>
+
+      {/* Search & Download */}
+      <form
+        onSubmit={handleSearch}
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+      >
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="SEARCH"
+          className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+        />
+        <button
+          type="submit"
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
+          </svg>
+          Search
+        </button>
+        <button
+          type="button"
+          onClick={handleDownload}
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
+        >
+          Download
+        </button>
+      </form>
+
+      {error && (
+        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Items Table */}
+      <div className="overflow-x-auto border border-slate-200">
+        <table className="w-full min-w-[840px] border-collapse text-left">
+          <thead>
+            <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
+              <th className="w-12 border-r border-slate-200 px-3 py-3 text-center" />
+              <th className="border-r border-slate-200 px-3 py-3">MODEL NAME</th>
+              <th className="border-r border-slate-200 px-3 py-3">ITEM TYPE</th>
+              <th className="border-r border-slate-200 px-3 py-3">ITEM SIZE</th>
+              <th className="border-r border-slate-200 px-3 py-3">IN STOCK</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                WHOLE SALE PRICE
+              </th>
+              <th className="border-r border-slate-200 px-3 py-3">SALES PRICE</th>
+              <th className="border-r border-slate-200 px-3 py-3">CATEGORY</th>
+              <th className="w-20 px-3 py-3 text-center">DELETE</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
+            {loading ? (
+              <tr>
+                <td colSpan={9} className="py-10 text-center text-sm text-slate-500">
+                  Loading items...
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={9} className="py-8 text-center text-sm text-slate-500">
+                  No items found.
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const categoryName =
+                  row.category && typeof row.category === "object"
+                    ? row.category.name || "-"
+                    : "-";
+                return (
+                  <tr key={row._id} className="hover:bg-slate-50/70">
+                    <td className="border-r border-slate-200 px-3 py-2.5 text-center">
+                      <Link
+                        href={`/section/items/add-item?edit=${row._id}`}
+                        title="Edit Item"
+                        className="inline-flex items-center justify-center text-emerald-600 hover:text-emerald-800"
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
+                        </svg>
+                      </Link>
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 uppercase">
+                      {row.name}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 uppercase">
+                      {row.type}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5">
+                      {row.size || ""}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 font-semibold">
+                      {row.type === "Accessories" ? (row.openingStock ?? 0) : ""}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5">
+                      {row.wholesalePrice ?? 0}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5">
+                      {row.salesPrice ?? 0}
+                    </td>
+                    <td className="border-r border-slate-200 px-3 py-2.5 uppercase">
+                      {categoryName}
+                    </td>
+                    <td className="px-3 py-2.5 text-center">
+                      <button
+                        type="button"
+                        disabled={deletingId === row._id}
+                        onClick={() => handleDelete(row)}
+                        title="Delete Item"
+                        className="inline-flex h-7 w-9 items-center justify-center rounded bg-[#dc2626] text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+                      >
+                        <svg
+                          className="h-3.5 w-3.5"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
+        <span>
+          Showing{" "}
+          <strong className="font-semibold text-slate-800">
+            {total === 0 ? 0 : (page - 1) * limit + 1}
+          </strong>{" "}
+          to{" "}
+          <strong className="font-semibold text-slate-800">
+            {Math.min(page * limit, total)}
+          </strong>{" "}
+          of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+          entries
+        </span>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span className="px-2 font-medium text-slate-700">
+            Page {page} of {totalPages}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
