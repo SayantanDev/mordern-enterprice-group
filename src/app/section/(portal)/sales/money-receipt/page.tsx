@@ -51,6 +51,9 @@ function formatDateInput(iso?: string): string {
 export default function MoneyReceiptPage() {
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [receipts, setReceipts] = useState<ApiMoneyReceipt[]>([]);
+  const [page, setPage] = useState(1);
+  const limit = 20;
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -91,13 +94,14 @@ export default function MoneyReceiptPage() {
     }
   }, []);
 
-  const fetchReceipts = useCallback(async (search?: string) => {
+  const fetchReceipts = useCallback(async (search?: string, targetPage = page) => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams({
         isManual: "true",
-        limit: "50",
+        page: String(targetPage),
+        limit: String(limit),
       });
       if (search) params.set("search", search);
 
@@ -106,23 +110,30 @@ export default function MoneyReceiptPage() {
       });
       const json = (await res.json()) as {
         data?: ApiMoneyReceipt[];
+        total?: number;
         error?: string;
       };
       if (!res.ok) {
         throw new Error(json.error || "Failed to load money receipts");
       }
-      setReceipts(json.data || []);
+      const list = json.data || [];
+      setReceipts(list);
+      setTotal(Number(json.total ?? list.length));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load money receipts");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     loadCustomers();
-    fetchReceipts();
-  }, [loadCustomers, fetchReceipts]);
+  }, [loadCustomers]);
+
+  useEffect(() => {
+    fetchReceipts(searchQuery.trim() || undefined, page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page]);
 
   function resetForm() {
     setEditingId(null);
@@ -474,6 +485,46 @@ export default function MoneyReceiptPage() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
+            <span>
+              Showing{" "}
+              <strong className="font-semibold text-slate-800">
+                {total === 0 ? 0 : (page - 1) * limit + 1}
+              </strong>{" "}
+              to{" "}
+              <strong className="font-semibold text-slate-800">
+                {Math.min(page * limit, total)}
+              </strong>{" "}
+              of{" "}
+              <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+              entries
+            </span>
+
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="inline-flex h-8 min-w-[32px] items-center justify-center rounded bg-[#2563eb] px-2.5 font-semibold text-white">
+                {page}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setPage((p) => Math.min(Math.max(1, Math.ceil(total / limit)), p + 1))
+                }
+                disabled={page >= Math.max(1, Math.ceil(total / limit)) || loading}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
           </div>
         </section>
       </div>
