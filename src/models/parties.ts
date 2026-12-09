@@ -131,12 +131,15 @@ export const User: UserModelType = CompiledUser;
 export interface ICompany extends BaseFields {
   name?: string;
   state?: string;
+  address?: string;
   phone?: string;
   phone2?: string;
   email?: string;
   gstin?: string;
   isdCode?: string;
   logo?: string;
+  headerContent?: string;
+  terms?: string;
   purchasePrefix?: string;
   purchaseSequence: number;
   salesPrefix: string;
@@ -152,12 +155,15 @@ export interface ICompany extends BaseFields {
 const companySchema = new Schema<ICompany>({
   name: String,
   state: String,
+  address: String,
   phone: String,
   phone2: String,
   email: String,
   gstin: String,
   isdCode: String,
   logo: String,
+  headerContent: String,
+  terms: String,
   purchasePrefix: String,
   purchaseSequence: { type: Number, default: 0 },
   salesPrefix: { type: String, default: 'ME' },
