@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiSupplier {
@@ -27,6 +28,11 @@ export default function ListSuppliersPage() {
 
   const [editRow, setEditRow] = useState<ApiSupplier | null>(null);
   const [editSaving, setEditSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name?: string;
+  } | null>(null);
+  const [deleteSaving, setDeleteSaving] = useState(false);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -124,19 +130,27 @@ export default function ListSuppliersPage() {
     }
   }
 
-  async function handleDelete(id: string, name?: string) {
-    if (!window.confirm(`Delete supplier ${name || ""}?`)) return;
+  function handleDelete(id: string, name?: string) {
+    setDeleteTarget({ id, name });
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleteSaving(true);
     try {
-      const res = await fetch(`/api/suppliers/${id}`, {
+      const res = await fetch(`/api/suppliers/${deleteTarget.id}`, {
         method: "DELETE",
         headers: getClientAuthHeaders(),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to delete supplier");
       showToast("Supplier deleted");
+      setDeleteTarget(null);
       fetchSuppliers({ page, limit, search: searchQuery.trim() || undefined });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeleteSaving(false);
     }
   }
 
@@ -393,6 +407,19 @@ export default function ListSuppliersPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Supplier"
+        message="Are you sure you want to delete this supplier?"
+        highlightText={deleteTarget?.name || undefined}
+        subMessage="This action cannot be undone."
+        confirmLabel={deleteSaving ? "Deleting..." : "Delete"}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleteSaving}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

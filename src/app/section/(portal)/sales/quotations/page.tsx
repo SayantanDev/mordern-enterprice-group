@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 function PrinterIcon() {
   return (
@@ -109,6 +110,11 @@ export default function ListSalesQuotationPage() {
     string,
     unknown
   > | null>(null);
+  const [convertTarget, setConvertTarget] = useState<{
+    id: string;
+    quotNo?: string;
+  } | null>(null);
+  const [converting, setConverting] = useState(false);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -216,18 +222,26 @@ export default function ListSalesQuotationPage() {
     }
   }
 
-  async function handleConvert(id: string, quotNo?: string) {
-    if (!window.confirm(`Convert quotation ${quotNo || ""} to Sales Invoice?`))
-      return;
+  function handleConvert(id: string, quotNo?: string) {
+    setConvertTarget({ id, quotNo });
+  }
+
+  async function confirmConvert() {
+    if (!convertTarget) return;
+    setConverting(true);
     try {
-      const res = await fetch(`/api/sales-quotations/${id}/convert`, {
-        method: "POST",
-        headers: getClientAuthHeaders(),
-      });
+      const res = await fetch(
+        `/api/sales-quotations/${convertTarget.id}/convert`,
+        {
+          method: "POST",
+          headers: getClientAuthHeaders(),
+        }
+      );
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Conversion failed");
 
-      showToast(`Converted ${quotNo} to Sales Invoice`);
+      showToast(`Converted ${convertTarget.quotNo || ""} to Sales Invoice`);
+      setConvertTarget(null);
       fetchQuotations({
         page,
         limit,
@@ -236,6 +250,8 @@ export default function ListSalesQuotationPage() {
       });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Conversion failed");
+    } finally {
+      setConverting(false);
     }
   }
 
@@ -832,6 +848,18 @@ export default function ListSalesQuotationPage() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(convertTarget)}
+        title="Convert to Sales Invoice"
+        message="Are you sure you want to convert this quotation into a Sales Invoice?"
+        highlightText={convertTarget?.quotNo || undefined}
+        confirmLabel={converting ? "Converting..." : "Convert Now"}
+        cancelLabel="Cancel"
+        variant="primary"
+        loading={converting}
+        onConfirm={confirmConvert}
+        onCancel={() => setConvertTarget(null)}
+      />
     </div>
   );
 }

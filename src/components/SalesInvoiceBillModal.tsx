@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import BrandLogo from "./BrandLogo";
+import ConfirmDialog from "./ConfirmDialog";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface BillLine {
@@ -106,6 +107,7 @@ export default function SalesInvoiceBillModal({
 }: SalesInvoiceBillModalProps) {
   const [loading, setLoading] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invoice, setInvoice] = useState<BillInvoice | null>(null);
   const [company, setCompany] = useState<CompanyInfo>({
@@ -196,12 +198,13 @@ export default function SalesInvoiceBillModal({
     }, 60);
   }
 
-  async function handleCancelInvoice() {
+  function handleCancelInvoice() {
     if (!invoiceId || !invoice) return;
-    const confirmed = window.confirm(
-      `Are you sure you want to cancel invoice ${invoice.invoiceNo}?`
-    );
-    if (!confirmed) return;
+    setConfirmCancelOpen(true);
+  }
+
+  async function confirmCancelInvoice() {
+    if (!invoiceId || !invoice) return;
 
     setCancelling(true);
     try {
@@ -217,6 +220,7 @@ export default function SalesInvoiceBillModal({
       if (!res.ok) {
         throw new Error(json.error || "Failed to cancel invoice");
       }
+      setConfirmCancelOpen(false);
       onToast(`Invoice ${invoice.invoiceNo} cancelled`);
       onCancelled();
       onClose();
@@ -554,6 +558,20 @@ export default function SalesInvoiceBillModal({
           ) : null}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        title="Cancel Sales Invoice"
+        message="Are you sure you want to cancel this sales invoice?"
+        highlightText={invoice?.invoiceNo || undefined}
+        subMessage="This will mark the invoice as cancelled."
+        confirmLabel={cancelling ? "Cancelling..." : "Cancel Invoice"}
+        cancelLabel="Keep Invoice"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={confirmCancelInvoice}
+        onCancel={() => setConfirmCancelOpen(false)}
+      />
     </div>
   );
 }
