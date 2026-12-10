@@ -34,14 +34,18 @@ interface LedgerResponse {
   rows: LedgerRow[];
 }
 
-function formatDateDMY(val: string | undefined): string {
+function formatDateTimeDMY(val: string | undefined): string {
   if (!val) return "-";
   const d = new Date(val);
   if (Number.isNaN(d.getTime())) return String(val);
   const dd = String(d.getDate()).padStart(2, "0");
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const yyyy = d.getFullYear();
-  return `${dd}-${mm}-${yyyy}`;
+  let hours = d.getHours();
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  return `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${minutes} ${ampm}`;
 }
 
 function CustomerLedgerContent() {
@@ -263,8 +267,8 @@ function CustomerLedgerContent() {
             <p className="text-sm font-medium text-slate-700">
               Customer: {ledger.customer.name}
               {fromDate || toDate
-                ? ` (${fromDate ? formatDateDMY(fromDate) : "..."} to ${
-                    toDate ? formatDateDMY(toDate) : "..."
+                ? ` (${fromDate ? formatDateTimeDMY(fromDate).split(" ")[0] : "..."} to ${
+                    toDate ? formatDateTimeDMY(toDate).split(" ")[0] : "..."
                   })`
                 : ""}
             </p>
@@ -301,7 +305,7 @@ function CustomerLedgerContent() {
                   {pagedRows.map((row, idx) => (
                     <tr key={`${row.refType}-${row.refId}-${idx}`} className="hover:bg-slate-50/70">
                       <td className="border-r border-slate-200 px-3 py-2.5">
-                        {formatDateDMY(row.date)}
+                        {formatDateTimeDMY(row.date)}
                       </td>
                       <td className="border-r border-slate-200 px-3 py-2.5">
                         {row.debit ?? 0}

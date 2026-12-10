@@ -23,7 +23,8 @@ interface ReferredByOption {
 interface CatalogItem {
   _id: number;
   name: string;
-  uom?: string;
+  uom?: { _id?: number; name?: string; shortName?: string } | string;
+  salesPrice?: number;
   salePrice?: number;
   wholesalePrice?: number;
 }
@@ -68,7 +69,7 @@ function emptyLine(): QuotationLine {
     height: 0,
     width: 0,
     area: 0,
-    quantity: 1,
+    quantity: 0,
     uom: "",
     unitPrice: 0,
     wholesalePrice: 0,
@@ -117,7 +118,7 @@ export default function AddSalesQuotationPage() {
     Promise.all([
       fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
       fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/items?limit=all&fields=name,uom,salePrice,wholesalePrice", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/items?limit=all&populate=1&fields=name,uom,salesPrice,wholesalePrice", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
       .then(([custJson, refJson, itemJson]) => {
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
@@ -146,11 +147,15 @@ export default function AddSalesQuotationPage() {
   function handleItemSelect(idx: number, itemName: string) {
     const found = catalogItems.find((c) => c.name === itemName);
     if (found) {
+      const uomLabel =
+        found.uom && typeof found.uom === "object"
+          ? found.uom.shortName || found.uom.name || ""
+          : String(found.uom || "");
       updateLine(idx, {
         item: found._id,
         itemName: found.name,
-        uom: found.uom || "",
-        unitPrice: Number(found.salePrice) || 0,
+        uom: uomLabel,
+        unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
         wholesalePrice: Number(found.wholesalePrice) || 0,
       });
     } else {
@@ -171,6 +176,10 @@ export default function AddSalesQuotationPage() {
     }
     if (lines.every((l) => !l.itemName && !l.item)) {
       setError("Please select at least one Item.");
+      return;
+    }
+    if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
+      setError("Please enter Qty greater than 0 for all selected items.");
       return;
     }
 
@@ -462,6 +471,7 @@ export default function AddSalesQuotationPage() {
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <NumberInput
+                      blankZero={false}
                       value={line.area}
                       onValueChange={(val) => updateLine(idx, { area: val }, false)}
                       className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
@@ -470,11 +480,18 @@ export default function AddSalesQuotationPage() {
                   <td className="border-r border-slate-200 p-1.5">
                     <NumberInput
                       min={1}
-                      blankZero={false}
                       value={line.quantity}
+                      placeholder=""
                       onValueChange={(val) => updateLine(idx, { quantity: val })}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
+                        line.quantity <= 0 ? "bg-[#f8d7da]" : "bg-white"
+                      }`}
                     />
+                    {line.quantity <= 0 && (
+                      <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                        REQUIRED
+                      </div>
+                    )}
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <input
@@ -494,7 +511,7 @@ export default function AddSalesQuotationPage() {
                   <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">
                     {line.wholesalePrice}
                   </td>
-                  <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2 font-medium">
+                  <td className="border-r border-slate-200 bg-[#d1e7dd] px-2.5 py-2 font-medium text-slate-900">
                     {line.netPrice}
                   </td>
                   <td className="px-2 py-1.5">
@@ -550,6 +567,7 @@ export default function AddSalesQuotationPage() {
                   <NumberInput
                     value={discount}
                     onValueChange={setDiscount}
+                    placeholder="DISCOUNT"
                     className="h-7 w-full px-1 text-[12px] focus:outline-none"
                   />
                 </td>
@@ -565,6 +583,7 @@ export default function AddSalesQuotationPage() {
                   <NumberInput
                     value={shippingCharge}
                     onValueChange={setShippingCharge}
+                    placeholder="SHIPPING CHARGE"
                     className="h-7 w-full px-1 text-[12px] focus:outline-none"
                   />
                 </td>
@@ -580,6 +599,7 @@ export default function AddSalesQuotationPage() {
                   <NumberInput
                     value={extraCharge}
                     onValueChange={setExtraCharge}
+                    placeholder="EXTRA CHARGE"
                     className="h-7 w-full px-1 text-[12px] focus:outline-none"
                   />
                 </td>

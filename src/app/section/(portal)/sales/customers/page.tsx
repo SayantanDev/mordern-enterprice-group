@@ -334,13 +334,15 @@ export default function ListCustomersPage() {
                       ₹ {cust.balance ?? 0}
                     </td>
                     <td className="px-3 py-2 text-center">
-                      <button
-                        type="button"
-                        onClick={() => openLedger(cust)}
+                      <Link
+                        href={`/section/sales/customers/ledger?${new URLSearchParams({
+                          customerId: rowId,
+                          ...(cust.name ? { customerName: cust.name } : {}),
+                        }).toString()}`}
                         className="inline-flex items-center gap-1.5 rounded-sm bg-[#eab308] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-900 hover:bg-yellow-500"
                       >
                         CUSTOMER LEDGER
-                      </button>
+                      </Link>
                     </td>
                   </tr>
                 );

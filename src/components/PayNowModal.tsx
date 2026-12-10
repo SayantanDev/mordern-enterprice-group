@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import NumberInput from "./NumberInput";
 
 const PAYMENT_MODE_OPTIONS = [
   "CASH",
@@ -230,13 +231,24 @@ export default function PayNowModal({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Pay Amount</label>
-            <input
-              type="number"
-              step="any"
+            <NumberInput
               value={payAmount}
-              onChange={(e) => setPayAmount(Number(e.target.value))}
+              onValueChange={setPayAmount}
+              placeholder="PAY AMOUNT"
               className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
             />
+            <p className="mt-1 text-[10.5px] text-slate-500">
+              Remaining Due: ₹{" "}
+              {Math.max(
+                0,
+                Math.round(
+                  (target.dueAmount -
+                    payAmount -
+                    (applyDiscount === "YES" ? discountAmount : 0)) *
+                    100
+                ) / 100
+              )}
+            </p>
           </div>
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Payment Mode</label>
@@ -291,19 +303,22 @@ export default function PayNowModal({
           </div>
           <div>
             <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Discount Amount</label>
-            <input
-              type="number"
-              step="any"
-              disabled={applyDiscount === "NO"}
-              value={applyDiscount === "NO" ? "" : discountAmount}
-              onChange={(e) => setDiscountAmount(Number(e.target.value))}
-              placeholder="DISCOUNT AMOUNT"
-              className={`h-9 w-full rounded-lg border px-3 text-[12.5px] placeholder:text-slate-400 transition focus:outline-none ${
-                applyDiscount === "NO"
-                  ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
-                  : "border-slate-200 bg-slate-50 text-slate-800 focus:border-amber-500 focus:bg-white focus:ring-2 focus:ring-amber-500/20"
-              }`}
-            />
+            {applyDiscount === "NO" ? (
+              <input
+                type="text"
+                disabled
+                value=""
+                placeholder="DISCOUNT AMOUNT"
+                className="h-9 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 text-[12.5px] text-slate-400 placeholder:text-slate-400"
+              />
+            ) : (
+              <NumberInput
+                value={discountAmount}
+                onValueChange={setDiscountAmount}
+                placeholder="DISCOUNT AMOUNT"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              />
+            )}
           </div>
         </div>
 

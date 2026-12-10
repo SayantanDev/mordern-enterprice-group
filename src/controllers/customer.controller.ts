@@ -22,6 +22,23 @@ const baseCustomers = crud(M.Customer, {
   },
 });
 
+function withTime(primary?: Date | null, fallback?: Date | null): Date {
+  const d = primary ? new Date(primary) : fallback ? new Date(fallback) : new Date();
+  if (
+    primary &&
+    fallback &&
+    d.getUTCHours() === 0 &&
+    d.getUTCMinutes() === 0 &&
+    d.getUTCSeconds() === 0
+  ) {
+    const f = new Date(fallback);
+    if (!Number.isNaN(f.getTime())) {
+      d.setUTCHours(f.getUTCHours(), f.getUTCMinutes(), f.getUTCSeconds(), f.getUTCMilliseconds());
+    }
+  }
+  return d;
+}
+
 // Customer ledger: invoice = debit, payment / return = credit, running closing balance.
 async function ledger(ctx: ApiContext) {
   const customer = await M.Customer.findById(Number(ctx.params.id)).lean();
@@ -31,9 +48,10 @@ async function ledger(ctx: ApiContext) {
     M.SalesInvoice.find({ customer: customer._id, isDeleted: { $ne: true }, isCancel: { $ne: true } }).lean(),
     M.SalesPayment.find({ customer: customer._id, isDeleted: { $ne: true } }).lean(),
   ]);
-  let rows: { date: Date; debit: number; credit: number; refType: string; ref?: string; refId: number; mode?: string; closingBalance?: number }[] = [
+  let rows: { date: Date; createdAt?: Date; debit: number; credit: number; refType: string; ref?: string; refId: number; mode?: string; closingBalance?: number }[] = [
     ...invoices.map((i) => ({
-      date: i.invoiceDate,
+      date: withTime(i.invoiceDate, i.createdAt),
+      createdAt: i.createdAt,
       debit: i.payableAmount,
       credit: 0,
       refType: 'Sales Invoice',
@@ -41,7 +59,8 @@ async function ledger(ctx: ApiContext) {
       refId: i._id,
     })),
     ...payments.map((p) => ({
-      date: p.paymentDate || p.createdAt!,
+      date: withTime(p.paymentDate, p.createdAt),
+      createdAt: p.createdAt,
       debit: 0,
       credit: p.amount + (p.discountApplied || 0),
       refType: 'Sales Payment',
@@ -49,7 +68,12 @@ async function ledger(ctx: ApiContext) {
       refId: p._id,
       mode: p.mode,
     })),
-  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || b.debit - a.debit);
+  ].sort(
+    (a, b) =>
+      new Date(a.date).getTime() - new Date(b.date).getTime() ||
+      new Date(a.createdAt || a.date).getTime() - new Date(b.createdAt || b.date).getTime() ||
+      b.debit - a.debit
+  );
 
   let bal = 0;
   rows.forEach((r) => (r.closingBalance = bal = round2(bal + r.debit - r.credit)));

@@ -8,6 +8,7 @@ import NumberInput from "@/components/NumberInput";
 interface CatalogItem {
   _id: number;
   name: string;
+  salesPrice?: number;
   salePrice?: number;
   wholesalePrice?: number;
 }
@@ -120,7 +121,7 @@ export default function UpdateSalesInvoiceModal({
         const headers = getClientAuthHeaders();
         const [invRes, itemsRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
-          fetch("/api/items?limit=all&fields=name,salePrice,wholesalePrice", { headers }),
+          fetch("/api/items?limit=all&fields=name,salesPrice,wholesalePrice", { headers }),
         ]);
 
         const invJson = await invRes.json();
@@ -203,7 +204,7 @@ export default function UpdateSalesInvoiceModal({
       updateLine(index, {
         item: found._id,
         itemName: found.name,
-        unitPrice: Number(found.salePrice) || 0,
+        unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
         wholesalePrice: Number(found.wholesalePrice) || 0,
       });
     } else {
