@@ -90,44 +90,6 @@ export default function PortalShell({
     };
   }, [logout]);
 
-  useEffect(() => {
-    function handleUppercaseInput(e: Event) {
-      const target = e.target;
-      if (
-        !(
-          target instanceof HTMLInputElement ||
-          target instanceof HTMLTextAreaElement
-        )
-      ) {
-        return;
-      }
-      if (target instanceof HTMLInputElement) {
-        const t = (target.type || "text").toLowerCase();
-        if (t !== "text" && t !== "search") return;
-      }
-      if (target.dataset.noUppercase === "true") return;
-
-      const upper = target.value.toUpperCase();
-      if (target.value !== upper) {
-        const start = target.selectionStart;
-        const end = target.selectionEnd;
-        target.value = upper;
-        if (start !== null && end !== null) {
-          try {
-            target.setSelectionRange(start, end);
-          } catch {
-            // ignore if element does not support selectionRange
-          }
-        }
-      }
-    }
-
-    document.addEventListener("input", handleUppercaseInput, true);
-    return () => {
-      document.removeEventListener("input", handleUppercaseInput, true);
-    };
-  }, []);
-
   const isDashboard = pathname === "/section/dashboard";
   const isAllowed = user ? canAccessPath(user, pathname) : false;
   const showAccessDenied = Boolean(user && !isAllowed);
@@ -147,7 +109,7 @@ export default function PortalShell({
         <div className="flex w-full flex-1 flex-col md:flex-row">
           <ModuleSidebar />
 
-          <main className="flex-1 overflow-x-auto">
+          <main className="min-w-0 flex-1 overflow-x-auto">
             {showAccessDenied && user ? (
               <div className="mx-auto my-12 max-w-lg rounded-lg border border-red-200 bg-red-50/70 p-6 text-center shadow-xs">
                 <p className="text-xs font-bold uppercase tracking-wider text-red-600">

@@ -235,7 +235,7 @@ export default function UserMasterPage() {
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Add / Edit User */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
               {editingId ? "EDIT USER" : "ADD USER"}
@@ -376,7 +376,7 @@ export default function UserMasterPage() {
         </div>
 
         {/* Right: List Users */}
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7">
           <h2 className="mb-3 text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
             LIST USER
           </h2>

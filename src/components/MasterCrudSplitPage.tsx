@@ -150,7 +150,7 @@ export default function MasterCrudSplitPage({
         if (f.type === "boolean") {
           payload[f.key] = Boolean(form[f.key]);
         } else {
-          const val = String(form[f.key] ?? "").trim();
+          const val = String(form[f.key] ?? "").trim().toUpperCase();
           payload[f.key] = val || undefined;
         }
       });
@@ -228,7 +228,7 @@ export default function MasterCrudSplitPage({
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Add / Edit Form */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
               {editingId ? editHeading : addHeading}
@@ -256,9 +256,10 @@ export default function MasterCrudSplitPage({
                     <textarea
                       rows={3}
                       value={String(form[f.key] ?? "")}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, [f.key]: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        if (error) setError(null);
+                        setForm((prev) => ({ ...prev, [f.key]: e.target.value }));
+                      }}
                       placeholder={f.placeholder}
                       className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
                     />
@@ -280,9 +281,10 @@ export default function MasterCrudSplitPage({
                     <input
                       type="text"
                       value={String(form[f.key] ?? "")}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, [f.key]: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        if (error) setError(null);
+                        setForm((prev) => ({ ...prev, [f.key]: e.target.value }));
+                      }}
                       placeholder={f.placeholder}
                       className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
                     />
@@ -304,7 +306,7 @@ export default function MasterCrudSplitPage({
         </div>
 
         {/* Right: List Table */}
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7">
           <h2 className="mb-3 text-[12.5px] font-bold uppercase tracking-wide text-slate-800">
             {listHeading}
           </h2>
