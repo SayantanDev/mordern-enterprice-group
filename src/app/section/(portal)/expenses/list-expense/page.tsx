@@ -115,18 +115,21 @@ export default function ListExpensesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    const payload = {
-      page: 1,
-      limit,
-      search: searchQuery.trim() || undefined,
-      dateFrom: dateFrom || undefined,
-      dateTo: dateTo || undefined,
-    };
-    if (page !== 1) setPage(1);
-    else fetchExpenses(payload);
-  }
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (page !== 1) setPage(1);
+      else
+        fetchExpenses({
+          page: 1,
+          limit,
+          search: searchQuery.trim() || undefined,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+        });
+    }, 250);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, dateFrom, dateTo]);
 
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
@@ -193,11 +196,8 @@ export default function ListExpensesPage() {
         </a>
       </div>
 
-      {/* Filter row: SEARCH + DATE FROM + DATE TO + Search */}
-      <form
-        onSubmit={handleSearch}
-        className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center"
-      >
+      {/* Filter row: SEARCH + DATE FROM + DATE TO */}
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
         <input
           type="text"
           value={searchQuery}
@@ -219,16 +219,7 @@ export default function ListExpensesPage() {
           placeholder="DATE TO"
           className="h-11 flex-1 rounded border border-slate-200 bg-white px-3 text-[13px] text-slate-600 focus:border-[#2563eb] focus:outline-none"
         />
-        <button
-          type="submit"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded bg-[#2563eb] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          Search
-        </button>
-      </form>
+      </div>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">

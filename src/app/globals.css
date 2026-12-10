@@ -41,6 +41,12 @@ body {
   button {
     font-weight: 500;
   }
+
+  input[type="text"]:not([data-no-uppercase="true"]),
+  input[type="search"]:not([data-no-uppercase="true"]),
+  textarea:not([data-no-uppercase="true"]) {
+    text-transform: uppercase;
+  }
 }
 
 h1 {

@@ -137,15 +137,11 @@ function CustomerLedgerContent() {
     };
   }, [initialCustomerId, initialCustomerName, fetchLedger]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedCustomerId) {
-      setError("Please select a customer.");
-      return;
-    }
+  useEffect(() => {
+    if (!selectedCustomerId) return;
     setPage(1);
     fetchLedger(selectedCustomerId, fromDate, toDate);
-  };
+  }, [selectedCustomerId, fromDate, toDate, fetchLedger]);
 
   const handlePrint = () => {
     window.print();
@@ -165,10 +161,7 @@ function CustomerLedgerContent() {
       </h1>
 
       {/* Filter Bar */}
-      <form
-        onSubmit={handleSearch}
-        className="mb-5 flex flex-wrap items-center gap-4 print:hidden"
-      >
+      <div className="mb-5 flex flex-wrap items-center gap-4 print:hidden">
         <div className="w-full sm:w-[270px]">
           <SearchableSelect
             value={selectedCustomerId}
@@ -212,26 +205,6 @@ function CustomerLedgerContent() {
         </div>
 
         <button
-          type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#1a56db] px-4 text-[12px] font-medium text-white transition-colors hover:bg-blue-700"
-        >
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          Search
-        </button>
-
-        <button
           type="button"
           onClick={handlePrint}
           className="inline-flex h-9 items-center gap-1.5 rounded bg-[#1098ad] px-4 text-[12px] font-medium text-white transition-colors hover:bg-cyan-700"
@@ -251,7 +224,7 @@ function CustomerLedgerContent() {
           </svg>
           Print
         </button>
-      </form>
+      </div>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700 print:hidden">

@@ -90,6 +90,44 @@ export default function PortalShell({
     };
   }, [logout]);
 
+  useEffect(() => {
+    function handleUppercaseInput(e: Event) {
+      const target = e.target;
+      if (
+        !(
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement
+        )
+      ) {
+        return;
+      }
+      if (target instanceof HTMLInputElement) {
+        const t = (target.type || "text").toLowerCase();
+        if (t !== "text" && t !== "search") return;
+      }
+      if (target.dataset.noUppercase === "true") return;
+
+      const upper = target.value.toUpperCase();
+      if (target.value !== upper) {
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        target.value = upper;
+        if (start !== null && end !== null) {
+          try {
+            target.setSelectionRange(start, end);
+          } catch {
+            // ignore if element does not support selectionRange
+          }
+        }
+      }
+    }
+
+    document.addEventListener("input", handleUppercaseInput, true);
+    return () => {
+      document.removeEventListener("input", handleUppercaseInput, true);
+    };
+  }, []);
+
   const isDashboard = pathname === "/section/dashboard";
   const isAllowed = user ? canAccessPath(user, pathname) : false;
   const showAccessDenied = Boolean(user && !isAllowed);

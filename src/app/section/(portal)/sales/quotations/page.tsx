@@ -195,19 +195,22 @@ export default function ListSalesQuotationPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault();
-    if (page !== 1) {
-      setPage(1);
-    } else {
-      fetchQuotations({
-        page: 1,
-        limit,
-        search: searchQuery.trim() || undefined,
-        referredBy: referredByFilter || undefined,
-      });
-    }
-  }
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (page !== 1) {
+        setPage(1);
+      } else {
+        fetchQuotations({
+          page: 1,
+          limit,
+          search: searchQuery.trim() || undefined,
+          referredBy: referredByFilter || undefined,
+        });
+      }
+    }, 250);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchQuery, referredByFilter]);
 
   async function openQuotationModal(id: string) {
     try {
@@ -282,10 +285,7 @@ export default function ListSalesQuotationPage() {
       </div>
 
       {/* Filter Bar */}
-      <form
-        onSubmit={handleSearch}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
-      >
+      <div className="mb-5 flex flex-wrap items-center justify-center gap-3">
         <input
           type="text"
           value={searchQuery}
@@ -309,27 +309,7 @@ export default function ListSalesQuotationPage() {
             searchPlaceholder="Search referred by..."
           />
         </div>
-
-        <button
-          type="submit"
-          className="btn-search"
-        >
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          Search
-        </button>
-      </form>
+      </div>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
