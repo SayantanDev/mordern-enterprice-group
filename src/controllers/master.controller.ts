@@ -1,7 +1,7 @@
 // Simple master records: item categories, brands, expense categories, UOM, staff, referred-by, employees, items, suppliers, expenses, users, company.
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
-import { bad, notFound } from '@/utils/http';
+import { bad, notFound, round2 } from '@/utils/http';
 import * as billing from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
 
@@ -34,7 +34,7 @@ export const employees = crud(M.Employee, {
 });
 
 // Items — the portal lets you create a category/brand inline ("newCategory" / "newBrand")
-export const items = crud(M.Item, {
+const baseItems = crud(M.Item, {
   search: ['name', 'code', 'description', 'hsnSac'],
   filters: ['type', 'category', 'brand', 'uom', 'isAvailable'],
   populate: [
@@ -57,6 +57,51 @@ export const items = crud(M.Item, {
     return body;
   },
 });
+
+export const items = {
+  ...baseItems,
+  list: async (ctx: ApiContext) => {
+    const result = await baseItems.list(ctx);
+    if (ctx.query.withStock !== '1') return result;
+
+    const rows = (result.data as Record<string, unknown>[]) || [];
+    const itemIds = rows.map((r) => Number(r._id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (itemIds.length === 0) return result;
+
+    const liveFilter = { isDeleted: { $ne: true } };
+    const [sold, bought] = await Promise.all([
+      M.SalesInvoice.aggregate<{ _id: number; q: number; r: number }>([
+        { $match: { ...liveFilter, isCancel: { $ne: true }, 'items.item': { $in: itemIds } } },
+        { $unwind: '$items' },
+        { $match: { 'items.item': { $in: itemIds } } },
+        { $group: { _id: '$items.item', q: { $sum: '$items.quantity' }, r: { $sum: { $ifNull: ['$items.returnedQuantity', 0] } } } },
+      ]),
+      M.PurchaseInvoice.aggregate<{ _id: number; q: number; r: number }>([
+        { $match: { ...liveFilter, 'items.item': { $in: itemIds } } },
+        { $unwind: '$items' },
+        { $match: { 'items.item': { $in: itemIds } } },
+        { $group: { _id: '$items.item', q: { $sum: '$items.quantity' }, r: { $sum: { $ifNull: ['$items.returnedQuantity', 0] } } } },
+      ]),
+    ]);
+
+    const soldMap = new Map(sold.map((x) => [Number(x._id), x]));
+    const boughtMap = new Map(bought.map((x) => [Number(x._id), x]));
+
+    rows.forEach((row) => {
+      const id = Number(row._id);
+      const sq = soldMap.get(id) || { q: 0, r: 0 };
+      const bq = boughtMap.get(id) || { q: 0, r: 0 };
+      const opening = Number(row.openingStock) || 0;
+      row.purchasedQty = round2(bq.q || 0);
+      row.purchaseReturnQty = round2(bq.r || 0);
+      row.soldQty = round2(sq.q || 0);
+      row.salesReturnQty = round2(sq.r || 0);
+      row.availableQuantity = round2(opening + (bq.q || 0) - (bq.r || 0) - (sq.q || 0) + (sq.r || 0));
+    });
+
+    return result;
+  },
+};
 
 export const suppliers = crud(M.Supplier, {
   search: ['name', 'mobile', 'email', 'gstin'],

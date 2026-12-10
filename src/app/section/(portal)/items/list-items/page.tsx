@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ItemRow {
@@ -10,6 +11,12 @@ interface ItemRow {
   type: "Product" | "Accessories" | "Service";
   size?: string;
   openingStock?: number;
+  availableQuantity?: number;
+  purchasedQty?: number;
+  purchaseReturnQty?: number;
+  soldQty?: number;
+  salesReturnQty?: number;
+  isInInventory?: boolean;
   wholesalePrice?: number;
   salesPrice?: number;
   category?: { _id?: number; name?: string } | number | null;
@@ -26,6 +33,7 @@ export default function ListItemsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -33,6 +41,7 @@ export default function ListItemsPage() {
     try {
       const params = new URLSearchParams({
         populate: "1",
+        withStock: "1",
         page: String(page),
         limit: String(limit),
       });
@@ -68,18 +77,23 @@ export default function ListItemsPage() {
     return () => window.clearTimeout(t);
   }, [search]);
 
-  async function handleDelete(item: ItemRow) {
-    if (!window.confirm(`Delete item "${item.name}"?`)) return;
-    setDeletingId(item._id);
+  function handleDelete(item: ItemRow) {
+    setDeleteTarget(item);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeletingId(deleteTarget._id);
     try {
-      const res = await fetch(`/api/items/${item._id}`, {
+      const res = await fetch(`/api/items/${deleteTarget._id}`, {
         method: "DELETE",
         headers: getClientAuthHeaders(),
       });
-      const json = await res.json().catch(() => ({}));
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         throw new Error(json?.error || "Failed to delete item");
       }
+      setDeleteTarget(null);
       fetchItems();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete item");
@@ -90,7 +104,11 @@ export default function ListItemsPage() {
 
   async function handleDownload() {
     try {
-      const params = new URLSearchParams({ populate: "1", limit: "all" });
+      const params = new URLSearchParams({
+        populate: "1",
+        withStock: "1",
+        limit: "all",
+      });
       if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
       const res = await fetch(`/api/items?${params.toString()}`, {
         headers: getClientAuthHeaders(),
@@ -117,7 +135,7 @@ export default function ListItemsPage() {
             r.name || "",
             (r.type || "").toUpperCase(),
             r.size || "",
-            r.type === "Accessories" ? String(r.openingStock ?? 0) : "",
+            String(r.availableQuantity ?? r.openingStock ?? 0),
             String(r.wholesalePrice ?? 0),
             String(r.salesPrice ?? 0),
             catName,
@@ -250,8 +268,26 @@ export default function ListItemsPage() {
                     <td className="border-r border-slate-200 px-3 py-2.5">
                       {row.size || ""}
                     </td>
-                    <td className="border-r border-slate-200 px-3 py-2.5 font-semibold">
-                      {row.type === "Accessories" ? (row.openingStock ?? 0) : ""}
+                    <td
+                      className="border-r border-slate-200 px-3 py-2.5 tabular-nums"
+                      title={`Opening: ${row.openingStock ?? 0} | Purchased: ${row.purchasedQty ?? 0} | Pur. Return: ${row.purchaseReturnQty ?? 0} | Sold: ${row.soldQty ?? 0} | Sale Return: ${row.salesReturnQty ?? 0}`}
+                    >
+                      {(() => {
+                        const qty = row.availableQuantity ?? row.openingStock ?? 0;
+                        const badgeClass =
+                          qty > 0
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            : qty < 0
+                              ? "border-rose-200 bg-rose-50 text-rose-700"
+                              : "border-slate-200 bg-slate-100 text-slate-600";
+                        return (
+                          <span
+                            className={`inline-flex min-w-[36px] items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                          >
+                            {qty}
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="border-r border-slate-200 px-3 py-2.5">
                       {row.wholesalePrice ?? 0}
@@ -330,6 +366,20 @@ export default function ListItemsPage() {
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Item"
+        message="Are you sure you want to delete this item?"
+        highlightText={deleteTarget?.name || undefined}
+        subMessage="This action cannot be undone."
+        confirmLabel={deletingId ? "Deleting..." : "Delete"}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={Boolean(deletingId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
