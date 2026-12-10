@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 export interface MasterFieldDef {
@@ -53,17 +53,21 @@ export default function MasterCrudSplitPage({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const limit = 20;
   const [total, setTotal] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const reqIdRef = useRef(0);
+  const appliedReqIdRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const fetchRows = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -71,27 +75,40 @@ export default function MasterCrudSplitPage({
         page: String(page),
         limit: String(limit),
       });
-      if (search.trim()) params.set("search", search.trim());
+      if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
       const res = await fetch(`${endpoint}?${params.toString()}`, {
         headers: getClientAuthHeaders(),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(json?.error || `Failed to load records (${res.status})`);
       }
+      if (reqId < appliedReqIdRef.current) return;
+      appliedReqIdRef.current = reqId;
       setRows(Array.isArray(json.data) ? json.data : []);
       setTotal(Number(json.total ?? 0));
     } catch (err) {
+      if (reqId < appliedReqIdRef.current) return;
       setError(err instanceof Error ? err.message : "Failed to load records");
       setRows([]);
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
-  }, [endpoint, page, search]);
+  }, [endpoint, page, appliedSearch]);
 
   useEffect(() => {
     fetchRows();
   }, [fetchRows]);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length > 0 && q.length < 3) return;
+    const t = window.setTimeout(() => {
+      setPage(1);
+      setAppliedSearch(search);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
   function resetForm() {
     setEditingId(null);
@@ -148,9 +165,9 @@ export default function MasterCrudSplitPage({
         },
         body: JSON.stringify(payload),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json?.error || `Failed to save (${res.status})`);
+        throw new Error(json?.error || json?.message || `Failed to save (${res.status})`);
       }
 
       setToast(editingId ? "Updated successfully" : "Saved successfully");
@@ -296,10 +313,7 @@ export default function MasterCrudSplitPage({
             <input
               type="text"
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="SEARCH FOR..."
               className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
             />

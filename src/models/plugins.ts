@@ -28,6 +28,17 @@ export async function nextSeq<T>(name: string, TargetModel?: Model<T>): Promise<
       { upsert: true, new: true }
     );
     c = await Counter.findOneAndUpdate({ _id: name }, { $inc: { seq: 1 } }, { new: true });
+  } else if (TargetModel && (await TargetModel.exists({ _id: c.seq }))) {
+    const last = await TargetModel.findOne({}, { _id: 1 })
+      .sort({ _id: -1 })
+      .lean<{ _id?: number } | null>();
+    const nextVal = Math.max(Number(last?._id || 0), c.seq) + 1;
+    c = await Counter.findOneAndUpdate(
+      { _id: name },
+      { $max: { seq: nextVal } },
+      { upsert: true, new: true }
+    );
+    return nextVal;
   }
   return c!.seq;
 }

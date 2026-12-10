@@ -99,6 +99,8 @@ export default function ListCustomersPage() {
   }, [page, limit]);
 
   useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length > 0 && q.length < 3) return;
     const t = window.setTimeout(() => {
       if (page !== 1) {
         setPage(1);
@@ -106,10 +108,10 @@ export default function ListCustomersPage() {
         fetchCustomers({
           page: 1,
           limit,
-          search: searchQuery.trim() || undefined,
+          search: q || undefined,
         });
       }
-    }, 250);
+    }, 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, searchField]);
@@ -226,7 +228,19 @@ export default function ListCustomersPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (page !== 1) setPage(1);
+          else
+            fetchCustomers({
+              page: 1,
+              limit,
+              search: searchQuery.trim() || undefined,
+            });
+        }}
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+      >
         <select
           value={searchField}
           onChange={(e) => setSearchField(e.target.value as "name" | "mobile")}
@@ -244,6 +258,13 @@ export default function ListCustomersPage() {
           className="input-premium min-w-[240px] max-w-sm flex-1"
         />
 
+        <button type="submit" className="btn-search">
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Search
+        </button>
+
         <button
           type="button"
           onClick={handleDownloadCsv}
@@ -251,7 +272,7 @@ export default function ListCustomersPage() {
         >
           Download
         </button>
-      </div>
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">

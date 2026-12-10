@@ -42,6 +42,7 @@ export default function UserMasterPage() {
 
   const [rows, setRows] = useState<UserRow[]>([]);
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const limit = 20;
   const [total, setTotal] = useState(0);
@@ -60,7 +61,7 @@ export default function UserMasterPage() {
         page: String(page),
         limit: String(limit),
       });
-      if (search.trim()) params.set("search", search.trim());
+      if (appliedSearch.trim()) params.set("search", appliedSearch.trim());
       const res = await fetch(`/api/users?${params.toString()}`, {
         headers: getClientAuthHeaders(),
       });
@@ -76,11 +77,21 @@ export default function UserMasterPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, appliedSearch]);
 
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length > 0 && q.length < 3) return;
+    const t = window.setTimeout(() => {
+      setPage(1);
+      setAppliedSearch(search);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
 
   function resetForm() {
     setEditingId(null);
@@ -374,10 +385,7 @@ export default function UserMasterPage() {
             <input
               type="text"
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="SEARCH FOR..."
               className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
             />
