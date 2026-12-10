@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import BrandLogo from "@/components/BrandLogo";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiPurchaseInvoice {
@@ -37,6 +38,10 @@ export default function ListPurchaseInvoicesPage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [openPrintId, setOpenPrintId] = useState<string | null>(null);
+  const [billInvoice, setBillInvoice] = useState<Record<string, unknown> | null>(
+    null
+  );
+  const [billLoading, setBillLoading] = useState(false);
 
   // Pay Now Modal
   const [payTarget, setPayTarget] = useState<{
@@ -56,6 +61,22 @@ export default function ListPurchaseInvoicesPage() {
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
+  }
+
+  async function openBillModal(id: string) {
+    setBillLoading(true);
+    try {
+      const res = await fetch(`/api/purchase-invoices/${id}?populate=1`, {
+        headers: getClientAuthHeaders(),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error || "Failed to load bill");
+      setBillInvoice(json);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to load bill");
+    } finally {
+      setBillLoading(false);
+    }
   }
 
   const fetchInvoices = useCallback(
@@ -295,20 +316,25 @@ export default function ListPurchaseInvoicesPage() {
                 return (
                   <tr key={rowId} className="hover:bg-slate-50/70">
                     <td className="border-r border-slate-200 px-3 py-3 text-center">
-                      <button
-                        type="button"
-                        onClick={() => showToast(`Invoice ${inv.invoiceNo}`)}
+                      <Link
+                        href={`/section/purchase/invoices?edit=${encodeURIComponent(rowId)}`}
+                        title="Edit Purchase Invoice"
                         className="inline-flex items-center justify-center text-[#54b800] hover:opacity-80"
                       >
                         <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                           <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                         </svg>
-                      </button>
+                      </Link>
                     </td>
                     <td className="border-r border-slate-200 px-3 py-3">
-                      <span className="inline-block w-24 rounded-sm border border-blue-500/60 py-1 text-center text-[11px] font-medium text-blue-600">
+                      <button
+                        type="button"
+                        onClick={() => openBillModal(rowId)}
+                        disabled={billLoading}
+                        className="inline-block w-24 rounded-sm border border-blue-500/60 py-1 text-center text-[11px] font-medium text-blue-600 transition-colors hover:bg-blue-50"
+                      >
                         {inv.invoiceNo || "-"}
-                      </span>
+                      </button>
                     </td>
                     <td className="border-r border-slate-200 px-3 py-3">
                       {formatDateYMD(inv.purchaseDate)}
@@ -355,7 +381,7 @@ export default function ListPurchaseInvoicesPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
-                              window.print();
+                              openBillModal(rowId);
                             }}
                             className="block w-full px-3 py-1.5 text-left text-[11px] text-slate-700 hover:bg-slate-50"
                           >
@@ -502,6 +528,160 @@ export default function ListPurchaseInvoicesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Purchase Invoice Bill Modal */}
+      {billInvoice && (
+        <div
+          onClick={() => setBillInvoice(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[94vh] w-full max-w-4xl flex-col rounded-none bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5 print:hidden">
+              <h2 className="text-lg font-bold text-slate-900">Purchase Invoice</h2>
+              <button
+                type="button"
+                onClick={() => setBillInvoice(null)}
+                className="text-xl leading-none text-slate-400 hover:text-slate-700"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-6">
+              <div className="mb-4 flex items-center justify-between print:hidden">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded bg-[#ea580c] px-4 py-2 text-xs font-semibold text-white hover:bg-orange-700"
+                >
+                  Print Bill
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBillInvoice(null)}
+                  className="rounded bg-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-300"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div id="invoice-print-area" className="border border-black bg-white text-[11px] text-black">
+                <div className="flex items-center gap-4 border-b border-black px-4 py-3">
+                  <BrandLogo size="md" />
+                  <div className="flex-1 text-center">
+                    <h3 className="text-lg font-bold uppercase tracking-wide">
+                      MODERN ENTERPRISE
+                    </h3>
+                    <p className="text-[11px]">
+                      OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
+                    </p>
+                    <p className="text-[11px]">
+                      Phone No : 8436692777 &nbsp; Email : MODERNENTERPRISESLG@GMAIL.COM
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 border-b border-black">
+                  <div className="border-r border-black px-4 py-2.5">
+                    <p className="mb-1 font-bold">Supplier&apos;s Name and Address</p>
+                    <p className="uppercase">
+                      {String(
+                        (billInvoice.supplier as { name?: string } | undefined)?.name ||
+                          billInvoice.supplierName ||
+                          "-"
+                      )}
+                    </p>
+                    {Boolean(billInvoice.supplierMobile) && (
+                      <p>Phone No :- {String(billInvoice.supplierMobile)}</p>
+                    )}
+                  </div>
+                  <div className="px-4 py-2.5">
+                    <p>
+                      <strong>Invoice No :</strong> {String(billInvoice.invoiceNo || "-")}
+                    </p>
+                    <p className="mt-1">
+                      <strong>Purchase Date :</strong>{" "}
+                      {formatDateYMD(String(billInvoice.purchaseDate || ""))}
+                    </p>
+                    {Boolean(billInvoice.invoiceRef) && (
+                      <p className="mt-1">
+                        <strong>Invoice Ref No :</strong> {String(billInvoice.invoiceRef)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-black font-bold">
+                      <th className="border-r border-black px-2 py-1.5">SI No</th>
+                      <th className="border-r border-black px-2 py-1.5">Item Name</th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">Qty</th>
+                      <th className="border-r border-black px-2 py-1.5 text-right">
+                        Purchase Cost
+                      </th>
+                      <th className="px-2 py-1.5 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {((billInvoice.items as Record<string, unknown>[]) || []).map(
+                      (it, idx) => (
+                        <tr key={idx} className="border-b border-black/20">
+                          <td className="border-r border-black px-2 py-1.5">{idx + 1}</td>
+                          <td className="border-r border-black px-2 py-1.5 uppercase">
+                            {String(it.itemName || "-")}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.quantity ?? 0)}
+                          </td>
+                          <td className="border-r border-black px-2 py-1.5 text-right">
+                            {String(it.purchaseCost ?? 0)}
+                          </td>
+                          <td className="px-2 py-1.5 text-right">
+                            {String(
+                              it.totalAmount ??
+                                Number(it.quantity || 0) * Number(it.purchaseCost || 0)
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                </table>
+
+                <div className="grid grid-cols-2 border-t border-black">
+                  <div className="border-r border-black px-3 py-2" />
+                  <div className="text-[11px]">
+                    <div className="flex justify-between border-b border-black px-3 py-1.5 font-bold">
+                      <span>Grand Total</span>
+                      <span>{String(billInvoice.grandTotal ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between border-b border-black px-3 py-1.5">
+                      <span>Paid Amount</span>
+                      <span>
+                        {String(
+                          Math.max(
+                            0,
+                            Number(billInvoice.grandTotal ?? 0) -
+                              Number(billInvoice.dueAmount ?? 0)
+                          )
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex justify-between px-3 py-1.5 font-bold">
+                      <span>Due Amount</span>
+                      <span>{String(billInvoice.dueAmount ?? 0)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       )}

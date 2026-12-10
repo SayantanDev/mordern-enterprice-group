@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import NumberInput from "@/components/NumberInput";
 
 interface CatalogItem {
   _id: number;
@@ -486,16 +487,10 @@ export default function UpdateSalesInvoiceModal({
 
                         {/* HEIGHT */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <input
-                            type="number"
-                            step="any"
+                          <NumberInput
                             value={line.height}
-                            onChange={(e) =>
-                              updateLine(
-                                idx,
-                                { height: Number(e.target.value) },
-                                true
-                              )
+                            onValueChange={(val) =>
+                              updateLine(idx, { height: val }, true)
                             }
                             className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
                           />
@@ -503,16 +498,10 @@ export default function UpdateSalesInvoiceModal({
 
                         {/* WIDTH */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <input
-                            type="number"
-                            step="any"
+                          <NumberInput
                             value={line.width}
-                            onChange={(e) =>
-                              updateLine(
-                                idx,
-                                { width: Number(e.target.value) },
-                                true
-                              )
+                            onValueChange={(val) =>
+                              updateLine(idx, { width: val }, true)
                             }
                             className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
                           />
@@ -520,12 +509,10 @@ export default function UpdateSalesInvoiceModal({
 
                         {/* AREA */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <input
-                            type="number"
-                            step="any"
+                          <NumberInput
                             value={line.area}
-                            onChange={(e) =>
-                              updateLine(idx, { area: Number(e.target.value) }, false)
+                            onValueChange={(val) =>
+                              updateLine(idx, { area: val }, false)
                             }
                             className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
                           />
@@ -533,13 +520,12 @@ export default function UpdateSalesInvoiceModal({
 
                         {/* QTY */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <input
-                            type="number"
+                          <NumberInput
                             min={1}
-                            step="any"
+                            blankZero={false}
                             value={line.quantity}
-                            onChange={(e) =>
-                              updateLine(idx, { quantity: Number(e.target.value) })
+                            onValueChange={(val) =>
+                              updateLine(idx, { quantity: val })
                             }
                             className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
                           />
@@ -547,12 +533,10 @@ export default function UpdateSalesInvoiceModal({
 
                         {/* UNIT PRICE */}
                         <td className="border-r border-slate-200 p-1.5">
-                          <input
-                            type="number"
-                            step="any"
+                          <NumberInput
                             value={line.unitPrice}
-                            onChange={(e) =>
-                              updateLine(idx, { unitPrice: Number(e.target.value) })
+                            onValueChange={(val) =>
+                              updateLine(idx, { unitPrice: val })
                             }
                             className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
                           />
@@ -625,11 +609,9 @@ export default function UpdateSalesInvoiceModal({
                         DISCOUNT
                       </td>
                       <td colSpan={2} className="px-2 py-1">
-                        <input
-                          type="number"
-                          step="any"
+                        <NumberInput
                           value={discount}
-                          onChange={(e) => setDiscount(Number(e.target.value))}
+                          onValueChange={setDiscount}
                           className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
                         />
                       </td>
@@ -643,11 +625,9 @@ export default function UpdateSalesInvoiceModal({
                         SHIPPING CHARGE
                       </td>
                       <td colSpan={2} className="px-2 py-1">
-                        <input
-                          type="number"
-                          step="any"
+                        <NumberInput
                           value={shippingCharge}
-                          onChange={(e) => setShippingCharge(Number(e.target.value))}
+                          onValueChange={setShippingCharge}
                           className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
                         />
                       </td>
@@ -661,11 +641,9 @@ export default function UpdateSalesInvoiceModal({
                         EXTRA CHARGE
                       </td>
                       <td colSpan={2} className="px-2 py-1">
-                        <input
-                          type="number"
-                          step="any"
+                        <NumberInput
                           value={extraCharge}
-                          onChange={(e) => setExtraCharge(Number(e.target.value))}
+                          onValueChange={setExtraCharge}
                           className="h-7 w-full px-1 text-[12px] text-slate-800 focus:outline-none"
                         />
                       </td>

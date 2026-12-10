@@ -4,6 +4,7 @@ export interface SalesInvoiceRow {
   id: string;
   invoiceNo: string;
   invoiceBadgeColor: "green" | "blue";
+  customerId?: string;
   customerName: string;
   customerPhone?: string;
   deliveryDate: string;

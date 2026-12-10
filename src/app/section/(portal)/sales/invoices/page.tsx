@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import type { SalesInvoiceRow } from "@/data/salesDemo";
 import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
 import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
@@ -29,7 +30,7 @@ interface ApiSalesInvoice {
   customerMobile?: string;
   customerType?: "CASH" | "CREDIT";
   customer?:
-    | { name?: string; mobile?: string; type?: "CASH" | "CREDIT" }
+    | { _id?: number; name?: string; mobile?: string; type?: "CASH" | "CREDIT" }
     | number;
   deliveryDate?: string;
   grandTotal?: number;
@@ -97,6 +98,12 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
 
   const custObj =
     typeof doc.customer === "object" && doc.customer ? doc.customer : undefined;
+  const customerId =
+    custObj?._id !== undefined
+      ? String(custObj._id)
+      : typeof doc.customer === "number"
+        ? String(doc.customer)
+        : undefined;
   const staffObj =
     typeof doc.staff === "object" && doc.staff ? doc.staff : undefined;
   const addedByObj =
@@ -114,6 +121,7 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
     invoiceNo: doc.invoiceNo || "",
     invoiceBadgeColor:
       (doc.customerType || custObj?.type) === "CREDIT" ? "blue" : "green",
+    customerId,
     customerName: doc.customerName || custObj?.name || "CASH",
     customerPhone: doc.customerMobile || custObj?.mobile || undefined,
     deliveryDate: doc.deliveryDate || "",
@@ -651,9 +659,15 @@ export default function SalesInvoicesPage() {
                     </td>
 
                     <td className="border-r border-slate-200 px-3 py-3.5">
-                      <div className="font-medium text-slate-800">
+                      <Link
+                        href={`/section/sales/customers/ledger?${new URLSearchParams({
+                          ...(inv.customerId ? { customerId: inv.customerId } : {}),
+                          customerName: inv.customerName,
+                        }).toString()}`}
+                        className="font-medium text-slate-800 underline-offset-2 hover:text-blue-600 hover:underline"
+                      >
                         {inv.customerName}
-                      </div>
+                      </Link>
                       {inv.customerPhone && (
                         <div className="mt-0.5 text-[10.5px] text-slate-500">
                           {inv.customerPhone}
