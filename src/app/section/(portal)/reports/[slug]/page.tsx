@@ -481,7 +481,22 @@ export default function DynamicReportPage() {
       </h1>
 
       {/* Filter Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (
+            (normalizedSlug === "item-status" ||
+              normalizedSlug === "itemwise-sales" ||
+              normalizedSlug === "collection-by-employee") &&
+            page !== 1
+          ) {
+            setPage(1);
+          } else {
+            fetchReport();
+          }
+        }}
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+      >
         {/* Multi-select Users Filter */}
         {config.supportsUserFilter && (
           <div ref={userPickerRef} className="relative min-w-[230px]">
@@ -779,6 +794,13 @@ export default function DynamicReportPage() {
           </label>
         )}
 
+        <button type="submit" className="btn-search">
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Search
+        </button>
+
         {(config.supportsStatusFilter || normalizedSlug === "itemwise-sales") && (
           <button
             type="button"
@@ -788,7 +810,7 @@ export default function DynamicReportPage() {
             Excel
           </button>
         )}
-      </div>
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">

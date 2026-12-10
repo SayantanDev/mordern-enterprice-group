@@ -61,10 +61,12 @@ export default function ListItemsPage() {
   }, [fetchItems]);
 
   useEffect(() => {
+    const q = search.trim();
+    if (q.length > 0 && q.length < 3) return;
     const t = window.setTimeout(() => {
       setPage(1);
       setAppliedSearch(search);
-    }, 250);
+    }, 300);
     return () => window.clearTimeout(t);
   }, [search]);
 
@@ -158,7 +160,14 @@ export default function ListItemsPage() {
       </div>
 
       {/* Search & Download */}
-      <div className="mb-5 flex flex-wrap items-center justify-center gap-3">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (page !== 1) setPage(1);
+          else fetchItems();
+        }}
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+      >
         <input
           type="text"
           value={search}
@@ -167,13 +176,32 @@ export default function ListItemsPage() {
           className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
         />
         <button
+          type="submit"
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
+          </svg>
+          Search
+        </button>
+        <button
           type="button"
           onClick={handleDownload}
           className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
         >
           Download
         </button>
-      </div>
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">

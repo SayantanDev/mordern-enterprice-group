@@ -153,6 +153,8 @@ export default function SalesPaymentsPage() {
   }, [page, limit]);
 
   useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length > 0 && q.length < 3) return;
     const t = window.setTimeout(() => {
       if (page !== 1) {
         setPage(1);
@@ -160,10 +162,10 @@ export default function SalesPaymentsPage() {
         fetchPayments({
           page: 1,
           limit,
-          search: searchQuery.trim() || undefined,
+          search: q || undefined,
         });
       }
-    }, 250);
+    }, 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery]);
@@ -190,7 +192,19 @@ export default function SalesPaymentsPage() {
       </div>
 
       {/* Search Bar */}
-      <div className="flex items-center gap-2">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (page !== 1) setPage(1);
+          else
+            fetchPayments({
+              page: 1,
+              limit,
+              search: searchQuery.trim() || undefined,
+            });
+        }}
+        className="flex items-center gap-2"
+      >
         <div className="relative">
           <svg
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
@@ -207,7 +221,10 @@ export default function SalesPaymentsPage() {
             className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-[12px] text-slate-800 placeholder:text-slate-400 transition focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 sm:w-64"
           />
         </div>
-      </div>
+        <button type="submit" className="btn-search">
+          Search
+        </button>
+      </form>
     </div>
 
     {error && (
