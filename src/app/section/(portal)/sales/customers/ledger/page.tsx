@@ -55,6 +55,8 @@ function CustomerLedgerContent() {
   const [toDate, setToDate] = useState<string>("");
 
   const [ledger, setLedger] = useState<LedgerResponse | null>(null);
+  const [page, setPage] = useState<number>(1);
+  const limit = 20;
   const [loadingCustomers, setLoadingCustomers] = useState<boolean>(true);
   const [loadingLedger, setLoadingLedger] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +139,7 @@ function CustomerLedgerContent() {
       setError("Please select a customer.");
       return;
     }
+    setPage(1);
     fetchLedger(selectedCustomerId, fromDate, toDate);
   };
 
@@ -145,6 +148,8 @@ function CustomerLedgerContent() {
   };
 
   const rows = ledger?.rows || [];
+  const totalPages = Math.max(1, Math.ceil(rows.length / limit));
+  const pagedRows = rows.slice((page - 1) * limit, page * limit);
   const totalDebit = rows.reduce((sum, r) => sum + (Number(r.debit) || 0), 0);
   const totalCredit = rows.reduce((sum, r) => sum + (Number(r.credit) || 0), 0);
   const closingBalance = ledger ? Number(ledger.closingBalance ?? 0) : 0;
@@ -293,7 +298,7 @@ function CustomerLedgerContent() {
                 </tr>
               ) : (
                 <>
-                  {rows.map((row, idx) => (
+                  {pagedRows.map((row, idx) => (
                     <tr key={`${row.refType}-${row.refId}-${idx}`} className="hover:bg-slate-50/70">
                       <td className="border-r border-slate-200 px-3 py-2.5">
                         {formatDateDMY(row.date)}
@@ -336,6 +341,47 @@ function CustomerLedgerContent() {
             </tbody>
           </table>
         </div>
+
+        {rows.length > limit && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600 print:hidden">
+            <span>
+              Showing{" "}
+              <strong className="font-semibold text-slate-800">
+                {(page - 1) * limit + 1}
+              </strong>{" "}
+              to{" "}
+              <strong className="font-semibold text-slate-800">
+                {Math.min(page * limit, rows.length)}
+              </strong>{" "}
+              of{" "}
+              <strong className="font-semibold text-slate-800">
+                {rows.length}
+              </strong>{" "}
+              entries
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="inline-flex h-8 min-w-[32px] items-center justify-center rounded bg-[#2563eb] px-2.5 font-semibold text-white">
+                {page}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+                className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
