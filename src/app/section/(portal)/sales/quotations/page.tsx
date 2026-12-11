@@ -7,6 +7,7 @@ import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import UpdateSalesQuotationModal from "@/components/UpdateSalesQuotationModal";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 
 function PrinterIcon() {
   return (
@@ -185,6 +186,20 @@ export default function ListSalesQuotationPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
+
+  useLiveRefresh(
+    ["sales_quotations", "sales_invoices"],
+    () =>
+      fetchQuotations({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+        referredBy: referredByFilter || undefined,
+      }),
+    {
+      paused: Boolean(editQuotationId || viewQuotation || convertTarget),
+    }
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

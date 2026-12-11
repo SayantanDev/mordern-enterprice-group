@@ -7,6 +7,7 @@ import Navbar from "./Navbar";
 import ModuleSidebar from "./ModuleSidebar";
 import Footer from "./Footer";
 import { AuthContext } from "./AuthContext";
+import { RealtimeProvider } from "./RealtimeProvider";
 import {
   getClientAuthHeaders,
   getClientToken,
@@ -99,7 +100,8 @@ export default function PortalShell({
 
   return (
     <AuthContext.Provider value={{ user, loading, refreshUser, logout }}>
-      <div
+      <RealtimeProvider>
+        <div
         className={`flex min-h-screen flex-col text-slate-800 ${
           isDashboard ? "bg-[#f8f9fc]" : "bg-white"
         }`}
@@ -154,7 +156,8 @@ export default function PortalShell({
         </div>
 
         <Footer />
-      </div>
+        </div>
+      </RealtimeProvider>
     </AuthContext.Provider>
   );
 }

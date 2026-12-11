@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ItemRow {
@@ -68,6 +69,19 @@ export default function ListItemsPage() {
   useEffect(() => {
     fetchItems();
   }, [fetchItems]);
+
+  useLiveRefresh(
+    [
+      "items",
+      "item_categories",
+      "sales_invoices",
+      "purchase_invoices",
+      "sales_returns",
+      "purchase_returns",
+    ],
+    fetchItems,
+    { paused: Boolean(deleteTarget) }
+  );
 
   useEffect(() => {
     const q = search.trim();

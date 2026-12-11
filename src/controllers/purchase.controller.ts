@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
 import { bad, round2 } from '@/utils/http';
+import { publishRealtime } from '@/utils/realtime';
 import * as B from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
 
@@ -133,6 +134,20 @@ export const returns = {
     inv.purchaseReturn = ret._id;
     await inv.save();
     await sync(inv);
+    publishRealtime({
+      collection: 'purchase_returns',
+      id: ret._id,
+      action: 'create',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
+    publishRealtime({
+      collection: 'purchase_invoices',
+      id: inv._id,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return NextResponse.json(ret, { status: 201 });
   },
 };

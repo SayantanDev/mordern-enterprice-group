@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import { useAuth } from "@/components/AuthContext";
+import { formatRealtimeNotice, useLiveRefresh } from "@/components/RealtimeProvider";
 
 interface CustomerOption {
   _id: number;
@@ -110,9 +112,13 @@ export default function UpdateSalesQuotationModal({
   onSaved,
   onToast,
 }: UpdateSalesQuotationModalProps) {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null);
+  const [externalUpdateAlert, setExternalUpdateAlert] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
@@ -161,6 +167,7 @@ export default function UpdateSalesQuotationModal({
     async function loadData() {
       setLoading(true);
       setError(null);
+      setExternalUpdateAlert(null);
       try {
         const headers = getClientAuthHeaders();
         const [qRes, custRes, refRes, itemsRes] = await Promise.all([
@@ -223,6 +230,7 @@ export default function UpdateSalesQuotationModal({
         setDiscount(Number(qJson.discount) || 0);
         setShippingCharge(Number(qJson.shippingCharge) || 0);
         setExtraCharge(Number(qJson.extraCharge) || 0);
+        setLoadedUpdatedAt(qJson.updatedAt ? String(qJson.updatedAt) : null);
 
         const mappedLines: EditableQuotationLine[] = (qJson.items || []).map(
           (l: Record<string, unknown>) =>
@@ -261,7 +269,21 @@ export default function UpdateSalesQuotationModal({
     return () => {
       active = false;
     };
-  }, [quotationId]);
+  }, [quotationId, reloadToken]);
+
+  useLiveRefresh(
+    "sales_quotations",
+    () => {},
+    {
+      paused: true,
+      refreshOnFocus: false,
+      onPausedEvent: (ev) => {
+        if (!quotationId || String(ev.id) !== String(quotationId)) return;
+        if (ev.actorId && user?._id && ev.actorId === user._id) return;
+        setExternalUpdateAlert(formatRealtimeNotice(ev));
+      },
+    }
+  );
 
   if (!quotationId) return null;
 
@@ -344,6 +366,7 @@ export default function UpdateSalesQuotationModal({
       const custObj = customers.find((c) => String(c._id) === customerId);
 
       const payload: Record<string, unknown> = {
+        ...(loadedUpdatedAt ? { _expectedUpdatedAt: loadedUpdatedAt } : {}),
         referredBy: referredById ? Number(referredById) : null,
         referredByName: referredById ? refObj?.name || "" : "",
         ...(customerId ? { customer: Number(customerId) } : {}),
@@ -383,9 +406,21 @@ export default function UpdateSalesQuotationModal({
         body: JSON.stringify(payload),
       });
 
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
       if (!res.ok) {
-        throw new Error(json.error || "Failed to update sales quotation");
+        if (res.status === 409) {
+          setExternalUpdateAlert(
+            json.error ||
+              json.message ||
+              "Another user updated this quotation while you were editing."
+          );
+        }
+        throw new Error(
+          json.error || json.message || "Failed to update sales quotation"
+        );
       }
 
       onToast(`Quotation ${quotationNo} updated`);
@@ -451,6 +486,20 @@ export default function UpdateSalesQuotationModal({
 
         {/* Modal Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
+          {externalUpdateAlert && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+              <span>
+                {externalUpdateAlert} — reload latest changes before saving so you don&apos;t overwrite them.
+              </span>
+              <button
+                type="button"
+                onClick={() => setReloadToken((t) => t + 1)}
+                className="cursor-pointer rounded-md border border-amber-400 bg-white px-3 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+              >
+                Reload Latest
+              </button>
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
               {error}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiCustomer {
@@ -13,6 +14,7 @@ interface ApiCustomer {
   address?: string;
   type?: "CASH" | "CREDIT";
   balance?: number;
+  updatedAt?: string;
 }
 
 interface LedgerEntry {
@@ -98,6 +100,17 @@ export default function ListCustomersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
+  useLiveRefresh(
+    ["customers", "sales_invoices", "sales_payments", "sales_returns"],
+    () =>
+      fetchCustomers({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+      }),
+    { paused: Boolean(editCustomer || ledgerCustomer) }
+  );
+
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length > 0 && q.length < 3) return;
@@ -153,6 +166,9 @@ export default function ListCustomersPage() {
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
+          ...(editCustomer.updatedAt
+            ? { _expectedUpdatedAt: editCustomer.updatedAt }
+            : {}),
           name: editCustomer.name,
           mobile: editCustomer.mobile,
           email: editCustomer.email,

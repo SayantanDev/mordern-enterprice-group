@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiPurchaseInvoice {
@@ -127,6 +128,17 @@ export default function ListPurchaseInvoicesPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
+
+  useLiveRefresh(
+    ["purchase_invoices", "purchase_payments", "purchase_returns"],
+    () =>
+      fetchInvoices({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+      }),
+    { paused: Boolean(payTarget || billInvoice) }
+  );
 
   useEffect(() => {
     const q = searchQuery.trim();

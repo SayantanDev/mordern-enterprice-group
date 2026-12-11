@@ -8,6 +8,7 @@ import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
 import PayNowModal, { type PayNowModalTarget } from "@/components/PayNowModal";
 import AssignStaffModal from "@/components/AssignStaffModal";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiSalesLine {
@@ -261,6 +262,27 @@ export default function SalesInvoicesPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
+
+  useLiveRefresh(
+    ["sales_invoices", "sales_payments", "sales_returns"],
+    () =>
+      fetchInvoices({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
+      }),
+    {
+      paused: Boolean(
+        editInvoiceId ||
+          statusModal ||
+          assignStaffInvoiceId ||
+          payModalTarget ||
+          billInvoiceId
+      ),
+    }
+  );
 
   useEffect(() => {
     const q = searchQuery.trim();

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import DonutChart from "@/components/DonutChart";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ProfitLossApiRow {
@@ -159,6 +160,22 @@ export default function DashboardPage() {
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
+
+  useLiveRefresh(
+    [
+      "sales_invoices",
+      "sales_payments",
+      "sales_returns",
+      "sales_quotations",
+      "purchase_invoices",
+      "purchase_payments",
+      "purchase_returns",
+      "expenses",
+      "items",
+      "customers",
+    ],
+    loadDashboard
+  );
 
   const profitLossSegments = plRows
     .filter((row) => row.amount > 0)
