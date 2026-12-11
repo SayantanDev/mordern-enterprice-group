@@ -56,6 +56,8 @@ function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
       ? round2((height * width) / 144)
       : Number(line.area) || 0;
   const quantity = Number(line.quantity) || 0;
+  console.log("new qty is ",quantity);
+  
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
   return { ...line, height, width, area, quantity, unitPrice, netPrice };

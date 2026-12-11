@@ -6,6 +6,7 @@ import SearchableSelect from "@/components/SearchableSelect";
 import { useAuth } from "@/components/AuthContext";
 import { formatRealtimeNotice, useLiveRefresh } from "@/components/RealtimeProvider";
 import NumberInput from "@/components/NumberInput";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 interface CatalogItem {
   _id: number;
@@ -408,16 +409,13 @@ export default function UpdateSalesInvoiceModal({
                       Delivery Date &amp; Time
                     </label>
                     <div className="col-span-8 grid grid-cols-2 gap-3">
-                      <input
-                        type={deliveryDate ? "date" : "text"}
+                      <PremiumDatePicker
                         value={deliveryDate}
-                        onFocus={(e) => (e.target.type = "date")}
-                        onBlur={(e) => {
-                          if (!e.target.value) e.target.type = "text";
-                        }}
-                        onChange={(e) => setDeliveryDate(e.target.value)}
+                        onChange={setDeliveryDate}
                         placeholder="DELIVERY DATE"
-                        className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                        ariaLabel="Delivery Date"
+                        headerLabel="Delivery Date"
+                        className="w-full"
                       />
                       <input
                         type={deliveryTime ? "time" : "text"}
