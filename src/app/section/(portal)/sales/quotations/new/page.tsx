@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
@@ -82,8 +82,11 @@ const DEFAULT_BODY =
 const DEFAULT_TERMS =
   "1. MINIMUM 50% AMOUNT ACCEPTABLE FOR ORDER CONFIRMATION AND THE REST BALANCE PAY BEFORE DELIVERY.\n2. GST WILL BE EXTRA AS APPLICABLE AT THE TIME OF INVOICE.\n3. TRANSPORTATION CHARGES ARE NOT INCLUDED IN THE ABOVE PRICE.\n4. DELIVERY AT CUSTOMER OWN RISK.";
 
-export default function AddSalesQuotationPage() {
+function AddOrEditSalesQuotationContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const editId = searchParams.get("edit") || "";
+
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
@@ -103,6 +106,7 @@ export default function AddSalesQuotationPage() {
   const [shippingCharge, setShippingCharge] = useState(0);
   const [extraCharge, setExtraCharge] = useState(0);
 
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,8 +115,10 @@ export default function AddSalesQuotationPage() {
     const plus7 = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    setQuotationDate(fmt(now));
-    setDueDate(fmt(plus7));
+    if (!editId) {
+      setQuotationDate(fmt(now));
+      setDueDate(fmt(plus7));
+    }
 
     const headers = getClientAuthHeaders();
     Promise.all([
@@ -126,7 +132,89 @@ export default function AddSalesQuotationPage() {
         setCatalogItems(Array.isArray(itemJson.data) ? itemJson.data : []);
       })
       .catch(() => {});
-  }, []);
+  }, [editId]);
+
+  useEffect(() => {
+    if (!editId) return;
+    let active = true;
+    async function loadExisting() {
+      setLoadingEdit(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/sales-quotations/${editId}`, {
+          headers: getClientAuthHeaders(),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error || "Failed to load quotation");
+        if (!active) return;
+
+        setReferredById(
+          json.referredBy && typeof json.referredBy === "object"
+            ? String(json.referredBy._id ?? "")
+            : json.referredBy
+              ? String(json.referredBy)
+              : ""
+        );
+        setCustomerId(
+          json.customer && typeof json.customer === "object"
+            ? String(json.customer._id ?? "")
+            : json.customer
+              ? String(json.customer)
+              : ""
+        );
+        setContact(json.customerMobile || "");
+        setGstNo(json.gstNo || "");
+        setAddress(json.address || "");
+        setQuotationDate(
+          json.quotationDate ? String(json.quotationDate).slice(0, 10) : ""
+        );
+        setDueDate(json.dueDate ? String(json.dueDate).slice(0, 10) : "");
+        setQuotationBody(json.body || DEFAULT_BODY);
+        setQuotationTerms(json.terms || DEFAULT_TERMS);
+        setDiscount(Number(json.discount) || 0);
+        setShippingCharge(Number(json.shippingCharge) || 0);
+        setExtraCharge(Number(json.extraCharge) || 0);
+
+        const mappedLines: QuotationLine[] = Array.isArray(json.items)
+          ? json.items.map((it: Record<string, unknown>) =>
+              calcLine(
+                {
+                  item:
+                    it.item && typeof it.item === "object"
+                      ? Number((it.item as { _id?: number })._id)
+                      : it.item
+                        ? Number(it.item)
+                        : undefined,
+                  itemName: String(it.itemName || ""),
+                  cuttingSize: String(it.cuttingSize || ""),
+                  description: String(it.description || ""),
+                  height: Number(it.height) || 0,
+                  width: Number(it.width) || 0,
+                  area: Number(it.area) || 0,
+                  quantity: Number(it.quantity) || 0,
+                  uom: String(it.uom || ""),
+                  unitPrice: Number(it.unitPrice) || 0,
+                  wholesalePrice: Number(it.wholesalePrice) || 0,
+                  netPrice: Number(it.netPrice) || 0,
+                },
+                false
+              )
+            )
+          : [];
+        setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
+      } catch (err) {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load quotation");
+        }
+      } finally {
+        if (active) setLoadingEdit(false);
+      }
+    }
+    loadExisting();
+    return () => {
+      active = false;
+    };
+  }, [editId]);
 
   function handleCustomerChange(val: string) {
     setCustomerId(val);
@@ -219,8 +307,12 @@ export default function AddSalesQuotationPage() {
           })),
       };
 
-      const res = await fetch("/api/sales-quotations", {
-        method: "POST",
+      const url = editId
+        ? `/api/sales-quotations/${editId}`
+        : "/api/sales-quotations";
+      const method = editId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
         headers: {
           "Content-Type": "application/json",
           ...getClientAuthHeaders(),
@@ -241,8 +333,12 @@ export default function AddSalesQuotationPage() {
   return (
     <div className="bg-white px-5 py-6 sm:px-8">
       <h1 className="mb-6 text-[22px] font-bold tracking-tight text-slate-900">
-        Add Sales Quotation
+        {editId ? "Edit Sales Quotation" : "Add Sales Quotation"}
       </h1>
+
+      {loadingEdit && (
+        <div className="mb-4 text-xs text-slate-500">Loading quotation...</div>
+      )}
 
       {error && (
         <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
@@ -531,7 +627,7 @@ export default function AddSalesQuotationPage() {
                         onClick={() =>
                           setLines((prev) => [
                             ...prev.slice(0, idx + 1),
-                            emptyLine(),
+                            { ...line },
                             ...prev.slice(idx + 1),
                           ])
                         }
@@ -630,5 +726,19 @@ export default function AddSalesQuotationPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+export default function AddSalesQuotationPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="bg-white px-5 py-6 text-sm text-slate-500 sm:px-8">
+          Loading Sales Quotation...
+        </div>
+      }
+    >
+      <AddOrEditSalesQuotationContent />
+    </Suspense>
   );
 }

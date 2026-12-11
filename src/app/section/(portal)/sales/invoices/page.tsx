@@ -162,6 +162,7 @@ export default function SalesInvoicesPage() {
   const [editInvoiceId, setEditInvoiceId] = useState<string | null>(null);
   const [billInvoiceId, setBillInvoiceId] = useState<string | null>(null);
   const [billStaffMode, setBillStaffMode] = useState(false);
+  const [billAutoDownload, setBillAutoDownload] = useState(false);
   const [assignStaffInvoiceId, setAssignStaffInvoiceId] = useState<string | null>(null);
   const [payModalTarget, setPayModalTarget] = useState<PayNowModalTarget | null>(null);
   console.log("status model is ", statusModal);
@@ -800,6 +801,7 @@ export default function SalesInvoicesPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
+                              setBillAutoDownload(false);
                               setBillStaffMode(false);
                               setBillInvoiceId(inv.id);
                             }}
@@ -821,6 +823,7 @@ export default function SalesInvoicesPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
+                              setBillAutoDownload(true);
                               setBillStaffMode(false);
                               setBillInvoiceId(inv.id);
                             }}
@@ -1211,9 +1214,11 @@ export default function SalesInvoicesPage() {
       <SalesInvoiceBillModal
         invoiceId={billInvoiceId}
         initialStaffMode={billStaffMode}
+        autoDownload={billAutoDownload}
         onClose={() => {
           setBillInvoiceId(null);
           setBillStaffMode(false);
+          setBillAutoDownload(false);
         }}
         onCancelled={() =>
           fetchInvoices({
@@ -1239,6 +1244,7 @@ export default function SalesInvoicesPage() {
             from: dateFrom || undefined,
             to: dateTo || undefined,
           });
+          setBillAutoDownload(false);
           setBillStaffMode(true);
           setBillInvoiceId(invId);
         }}
