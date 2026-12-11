@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
-import { bad, notFound, round2 } from '@/utils/http';
+import { bad, conflict, notFound, round2 } from '@/utils/http';
+import { publishRealtime } from '@/utils/realtime';
 import * as B from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
 
@@ -105,6 +106,13 @@ export const invoices = {
     inv.isCancel = ctx.body.cancel !== false;
     await inv.save();
     await sync(inv);
+    publishRealtime({
+      collection: 'sales_invoices',
+      id: inv._id,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return M.SalesInvoice.findById(inv._id);
   },
   setPrinted: async (ctx: ApiContext) => {
@@ -118,6 +126,13 @@ export const invoices = {
     inv.isDelivered = ctx.body.delivered !== false;
     if (inv.isDelivered) inv.items.forEach((l) => (l.status = 'D'));
     await inv.save();
+    publishRealtime({
+      collection: 'sales_invoices',
+      id: inv._id,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return inv;
   },
   // PATCH /sales-invoices/:id/items/:lineId/status  { status: "P"|"F"|"RD"|"D"|"N", deliveryAddress? }
@@ -134,6 +149,13 @@ export const invoices = {
     line.statusUpdatedAt = new Date();
     inv.isDelivered = inv.items.every((l) => l.status === 'D');
     await inv.save();
+    publishRealtime({
+      collection: 'sales_invoices',
+      id: inv._id,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return inv;
   },
   payments: async (ctx: ApiContext) =>
@@ -266,6 +288,20 @@ export const returns = {
     inv.salesReturn = ret._id;
     await inv.save();
     await sync(inv);
+    publishRealtime({
+      collection: 'sales_returns',
+      id: ret._id,
+      action: 'create',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
+    publishRealtime({
+      collection: 'sales_invoices',
+      id: inv._id,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return NextResponse.json(ret, { status: 201 });
   },
 };
@@ -325,25 +361,42 @@ export const quotations = {
   ...baseQuotations,
   // POST /sales-quotations/:id/convert  { invoiceDate?, staff?, payment? } -> creates the sales invoice
   convert: async (ctx: ApiContext) => {
-    const q = await M.SalesQuotation.findById(Number(ctx.params.id)).lean();
-    if (!q) throw notFound('Quotation');
-    if (q.salesInvoice) throw bad(`Already converted to invoice #${q.salesInvoice}`);
+    const qId = Number(ctx.params.id);
+    const existing = await M.SalesQuotation.findById(qId).lean();
+    if (!existing) throw notFound('Quotation');
+    if (existing.salesInvoice) {
+      throw conflict(`Already converted to invoice #${existing.salesInvoice}`);
+    }
+
+    const locked = await M.SalesQuotation.findOneAndUpdate(
+      {
+        _id: qId,
+        $or: [{ salesInvoice: null }, { salesInvoice: { $exists: false } }],
+        isConverting: { $ne: true },
+      },
+      { $set: { isConverting: true } },
+      { new: true }
+    ).lean();
+
+    if (!locked) {
+      throw conflict('Quotation is already converted or currently being converted by another user.');
+    }
 
     const invoiceBody = {
-      customer: q.customer,
-      customerName: q.customerName,
-      customerMobile: q.customerMobile,
-      customerType: q.customerType,
-      address: q.address,
-      gstNo: q.gstNo,
-      discount: q.discount,
-      shippingCharge: q.shippingCharge,
-      extraCharge: q.extraCharge,
-      creditNote: q.creditNote,
-      quotation: q._id,
-      quotationAddedBy: q.addedBy,
-      staff: ctx.body?.staff ?? q.staff,
-      items: q.items.map((line) => {
+      customer: locked.customer,
+      customerName: locked.customerName,
+      customerMobile: locked.customerMobile,
+      customerType: locked.customerType,
+      address: locked.address,
+      gstNo: locked.gstNo,
+      discount: locked.discount,
+      shippingCharge: locked.shippingCharge,
+      extraCharge: locked.extraCharge,
+      creditNote: locked.creditNote,
+      quotation: locked._id,
+      quotationAddedBy: locked.addedBy,
+      staff: ctx.body?.staff ?? locked.staff,
+      items: locked.items.map((line) => {
         const { _id, status, ...l } = line as unknown as Record<string, unknown>;
         void _id;
         void status;
@@ -352,10 +405,27 @@ export const quotations = {
       payment: ctx.body?.payment,
     };
 
-    const inv = await createInvoiceWithPayment({ ...ctx, body: invoiceBody });
-    if (inv?._id) {
-      await M.SalesQuotation.updateOne({ _id: q._id }, { salesInvoice: inv._id });
+    try {
+      const inv = await createInvoiceWithPayment({ ...ctx, body: invoiceBody });
+      if (inv?._id) {
+        await M.SalesQuotation.updateOne(
+          { _id: locked._id },
+          { $set: { salesInvoice: inv._id }, $unset: { isConverting: 1 } }
+        );
+        publishRealtime({
+          collection: 'sales_quotations',
+          id: locked._id,
+          action: 'update',
+          actorId: ctx.user?._id,
+          actorName: ctx.user?.fullName || ctx.user?.username,
+        });
+      } else {
+        await M.SalesQuotation.updateOne({ _id: locked._id }, { $unset: { isConverting: 1 } });
+      }
+      return NextResponse.json(inv, { status: 201 });
+    } catch (err) {
+      await M.SalesQuotation.updateOne({ _id: locked._id }, { $unset: { isConverting: 1 } });
+      throw err;
     }
-    return NextResponse.json(inv, { status: 201 });
   },
 };

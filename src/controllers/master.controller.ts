@@ -2,6 +2,7 @@
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
 import { bad, notFound, round2 } from '@/utils/http';
+import { publishRealtime } from '@/utils/realtime';
 import * as billing from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
 
@@ -156,6 +157,13 @@ export const users = crud(M.User, {
 export async function setUserActive(ctx: ApiContext) {
   const u = await M.User.findByIdAndUpdate(Number(ctx.params.id), { isActive: !!ctx.body.isActive }, { new: true });
   if (!u) throw notFound('User');
+  publishRealtime({
+    collection: 'users',
+    id: u._id,
+    action: 'update',
+    actorId: ctx.user?._id,
+    actorName: ctx.user?.fullName || ctx.user?.username,
+  });
   return u;
 }
 

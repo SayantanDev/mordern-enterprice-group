@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 
 const ROLES = ["ADMIN", "MANAGER", "SALES", "TELECALLER", "STAFF"];
 const ACCESS_OPTIONS = [
@@ -82,6 +83,8 @@ export default function UserMasterPage() {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  useLiveRefresh("users", fetchUsers, { paused: Boolean(editingId) });
 
   useEffect(() => {
     const q = search.trim();

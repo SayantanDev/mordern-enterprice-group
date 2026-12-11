@@ -13,6 +13,7 @@ export class HttpError extends Error {
 
 export const notFound = (what = 'Record'): HttpError => new HttpError(404, `${what} not found`);
 export const bad = (msg: string, details?: unknown): HttpError => new HttpError(400, msg, details);
+export const conflict = (msg: string, details?: unknown): HttpError => new HttpError(409, msg, details);
 
 export const escapeRx = (s: unknown): string => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -79,5 +80,5 @@ export function errorResponse(err: unknown): NextResponse {
   }
 
   if (status >= 500) console.error(err);
-  return NextResponse.json({ message, details: e?.details }, { status });
+  return NextResponse.json({ error: message, message, details: e?.details }, { status });
 }

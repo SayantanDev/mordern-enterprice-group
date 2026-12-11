@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ColumnDef {
@@ -462,6 +463,21 @@ export default function DynamicReportPage() {
   useEffect(() => {
     fetchReport();
   }, [fetchReport]);
+
+  useLiveRefresh(
+    [
+      "sales_invoices",
+      "sales_payments",
+      "sales_returns",
+      "sales_quotations",
+      "purchase_invoices",
+      "purchase_payments",
+      "purchase_returns",
+      "expenses",
+      "items",
+    ],
+    fetchReport
+  );
 
   if (!config) {
     return (

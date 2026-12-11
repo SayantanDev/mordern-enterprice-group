@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiSupplier {
@@ -12,6 +13,7 @@ interface ApiSupplier {
   mobile?: string;
   email?: string;
   address?: string;
+  updatedAt?: string;
 }
 
 export default function ListSuppliersPage() {
@@ -86,6 +88,17 @@ export default function ListSuppliersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
+  useLiveRefresh(
+    ["suppliers", "purchase_invoices", "purchase_payments", "purchase_returns"],
+    () =>
+      fetchSuppliers({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+      }),
+    { paused: Boolean(editRow || deleteTarget) }
+  );
+
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length > 0 && q.length < 3) return;
@@ -117,6 +130,7 @@ export default function ListSuppliersPage() {
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
+          ...(editRow.updatedAt ? { _expectedUpdatedAt: editRow.updatedAt } : {}),
           name: editRow.name,
           mobile: editRow.mobile,
           email: editRow.email,

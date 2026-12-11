@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { HydratedDocument, Model, PopulateOptions } from 'mongoose';
-import { notFound, escapeRx, dateRange } from './http';
+import { notFound, conflict, escapeRx, dateRange } from './http';
 import { withApi, type ApiContext, type RouteOptions } from './route';
+import { publishRealtime } from './realtime';
 
 export interface CrudOptions<T = Record<string, unknown>, TMethods = object> {
   search?: string[];
@@ -110,12 +111,21 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
     let body: Record<string, unknown> = { ...ctx.body };
     delete body._id;
     delete body.id;
+    delete body._expectedUpdatedAt;
+    delete body.expectedUpdatedAt;
     if (prepare) body = await prepare(body, ctx);
     const doc = new TargetModel({ ...body, addedBy: ctx.user?._id });
     await doc.save();
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx);
     const docId = (doc as unknown as { _id: number })._id;
     const out = afterSave ? await load(docId) : doc;
+    publishRealtime({
+      collection: TargetModel.collection.name,
+      id: docId,
+      action: 'create',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return NextResponse.json(out, { status: 201 });
   };
 
@@ -124,12 +134,35 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
     if (!doc) throw notFound(TargetModel.modelName);
     const before = doc.toObject() as Record<string, unknown>;
     let body: Record<string, unknown> = { ...ctx.body };
-    ['_id', 'id', 'addedBy', 'createdAt', 'updatedAt'].forEach((k) => delete body[k]);
+    const expectedUpdatedAt = body._expectedUpdatedAt ?? body.expectedUpdatedAt;
+    ['_id', 'id', 'addedBy', 'createdAt', 'updatedAt', '_expectedUpdatedAt', 'expectedUpdatedAt'].forEach(
+      (k) => delete body[k]
+    );
+
+    if (expectedUpdatedAt) {
+      const currentTs = (doc as unknown as { updatedAt?: Date }).updatedAt;
+      const expectedMs = new Date(String(expectedUpdatedAt)).getTime();
+      const currentMs = currentTs ? new Date(currentTs).getTime() : NaN;
+      if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && expectedMs !== currentMs) {
+        throw conflict(
+          'This record was updated by another user while you were editing. Reload the latest data before saving.',
+          { code: 'CONFLICT', currentUpdatedAt: currentTs }
+        );
+      }
+    }
+
     if (prepare) body = await prepare(body, ctx, doc as HydratedDocument<T, TMethods>);
     doc.set(body);
     await doc.save();
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx, before);
     const docId = (doc as unknown as { _id: number })._id;
+    publishRealtime({
+      collection: TargetModel.collection.name,
+      id: docId,
+      action: 'update',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return afterSave ? await load(docId) : (doc as HydratedDocument<T, TMethods>);
   };
 
@@ -144,13 +177,29 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
       await doc.save();
     }
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx, before);
-    return { message: `${TargetModel.modelName} deleted`, id: (doc as unknown as { _id: unknown })._id };
+    const docId = (doc as unknown as { _id: unknown })._id;
+    publishRealtime({
+      collection: TargetModel.collection.name,
+      id: typeof docId === 'number' || typeof docId === 'string' ? docId : undefined,
+      action: 'delete',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
+    return { message: `${TargetModel.modelName} deleted`, id: docId };
   };
 
   const restore = async (ctx: ApiContext) => {
     const doc = await TargetModel.findByIdAndUpdate(Number(ctx.params.id), { isDeleted: false }, { new: true });
     if (!doc) throw notFound(TargetModel.modelName);
     if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx);
+    const docId = (doc as unknown as { _id: number })._id;
+    publishRealtime({
+      collection: TargetModel.collection.name,
+      id: docId,
+      action: 'restore',
+      actorId: ctx.user?._id,
+      actorName: ctx.user?.fullName || ctx.user?.username,
+    });
     return doc as HydratedDocument<T, TMethods>;
   };
 

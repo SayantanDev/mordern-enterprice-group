@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import { useAuth } from "@/components/AuthContext";
+import { formatRealtimeNotice, useLiveRefresh } from "@/components/RealtimeProvider";
 import NumberInput from "@/components/NumberInput";
 
 interface CatalogItem {
@@ -74,10 +76,14 @@ export default function UpdateSalesInvoiceModal({
   onSaved,
   onToast,
 }: UpdateSalesInvoiceModalProps) {
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null);
+  const [externalUpdateAlert, setExternalUpdateAlert] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const [customerLabel, setCustomerLabel] = useState("");
   const [mobileNo, setMobileNo] = useState("");
@@ -117,6 +123,7 @@ export default function UpdateSalesInvoiceModal({
     async function loadData() {
       setLoading(true);
       setError(null);
+      setExternalUpdateAlert(null);
       try {
         const headers = getClientAuthHeaders();
         const [invRes, itemsRes] = await Promise.all([
@@ -147,6 +154,7 @@ export default function UpdateSalesInvoiceModal({
         setShippingCharge(Number(invJson.shippingCharge) || 0);
         setExtraCharge(Number(invJson.extraCharge) || 0);
         setCreditNote(Number(invJson.creditNote) || 0);
+        setLoadedUpdatedAt(invJson.updatedAt ? String(invJson.updatedAt) : null);
 
         const mappedLines: EditableLine[] = (invJson.items || []).map(
           (l: Record<string, unknown>) =>
@@ -183,7 +191,21 @@ export default function UpdateSalesInvoiceModal({
     return () => {
       active = false;
     };
-  }, [invoiceId]);
+  }, [invoiceId, reloadToken]);
+
+  useLiveRefresh(
+    "sales_invoices",
+    () => {},
+    {
+      paused: true,
+      refreshOnFocus: false,
+      onPausedEvent: (ev) => {
+        if (!invoiceId || String(ev.id) !== String(invoiceId)) return;
+        if (ev.actorId && user?._id && ev.actorId === user._id) return;
+        setExternalUpdateAlert(formatRealtimeNotice(ev));
+      },
+    }
+  );
 
   if (!invoiceId) return null;
 
@@ -220,6 +242,7 @@ export default function UpdateSalesInvoiceModal({
     setError(null);
     try {
       const payload = {
+        ...(loadedUpdatedAt ? { _expectedUpdatedAt: loadedUpdatedAt } : {}),
         gstNo,
         deliveryDate,
         deliveryTime,
@@ -252,9 +275,21 @@ export default function UpdateSalesInvoiceModal({
         body: JSON.stringify(payload),
       });
 
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
       if (!res.ok) {
-        throw new Error(json.error || "Failed to update sales invoice");
+        if (res.status === 409) {
+          setExternalUpdateAlert(
+            json.error ||
+              json.message ||
+              "Another user updated this invoice while you were editing."
+          );
+        }
+        throw new Error(
+          json.error || json.message || "Failed to update sales invoice"
+        );
       }
 
       onToast("Sales invoice updated");
@@ -298,6 +333,20 @@ export default function UpdateSalesInvoiceModal({
 
         {/* Modal Body */}
         <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
+          {externalUpdateAlert && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+              <span>
+                {externalUpdateAlert} — reload latest changes before saving so you don&apos;t overwrite them.
+              </span>
+              <button
+                type="button"
+                onClick={() => setReloadToken((t) => t + 1)}
+                className="cursor-pointer rounded-md border border-amber-400 bg-white px-3 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+              >
+                Reload Latest
+              </button>
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700">
               {error}
