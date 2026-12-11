@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { SalesInvoiceRow } from "@/data/salesDemo";
+type SalesInvoiceTableRow = SalesInvoiceRow & { hasMixedStatuses?: boolean };
 import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
 import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
 import PayNowModal, { type PayNowModalTarget } from "@/components/PayNowModal";
@@ -86,7 +87,7 @@ function formatTxnDate(iso?: string): string {
   return `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${mins} ${ampm}`;
 }
 
-function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
+function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
   const total = Number(doc.payableAmount ?? doc.grandTotal ?? 0);
   const due = Number(doc.dueAmount ?? 0);
 
@@ -117,6 +118,11 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
       ? staffObj.name
       : undefined;
 
+  const lineStatuses = Array.isArray(doc.items)
+    ? doc.items.map((it) => String(it.status || "P").toUpperCase())
+    : [];
+  const hasMixedStatuses = new Set(lineStatuses).size > 1;
+
   return {
     id: String(doc._id ?? doc.id ?? ""),
     invoiceNo: doc.invoiceNo || "",
@@ -130,6 +136,7 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceRow {
     due,
     invoiceStatus,
     statusDelivered: Boolean(doc.isDelivered),
+    hasMixedStatuses,
     txnDate: formatTxnDate(doc.invoiceDate),
     staffPrimary: staffPrimary.toUpperCase(),
     staffSecondary: staffSecondary ? staffSecondary.toUpperCase() : undefined,
@@ -149,7 +156,7 @@ export default function SalesInvoicesPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  const [invoices, setInvoices] = useState<SalesInvoiceRow[]>([]);
+  const [invoices, setInvoices] = useState<SalesInvoiceTableRow[]>([]);
   // console.log("invoice is ",invoices);
   
   const [loading, setLoading] = useState(true);
@@ -440,10 +447,15 @@ export default function SalesInvoicesPage() {
         }
       }
 
+      const hasMixedStatuses =
+        new Set(
+          statusModal.lines.map((l) => String(l.status || "P").toUpperCase()),
+        ).size > 1;
+
       setInvoices((prev) =>
         prev.map((inv) =>
           inv.id === statusModal.invoiceId
-            ? { ...inv, statusDelivered: latestDelivered }
+            ? { ...inv, statusDelivered: latestDelivered, hasMixedStatuses }
             : inv,
         ),
       );
@@ -736,9 +748,11 @@ export default function SalesInvoicesPage() {
                         type="button"
                         onClick={() => openChangeStatusModal(inv)}
                         className={`w-24 rounded-sm py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                          inv.statusDelivered
-                            ? "bg-[#374151] text-white hover:bg-slate-800"
-                            : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                          inv.hasMixedStatuses
+                            ? "bg-[#2563eb] text-white hover:bg-blue-700"
+                            : inv.statusDelivered
+                              ? "bg-[#374151] text-white hover:bg-slate-800"
+                              : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
                         }`}
                       >
                         CLICK HERE

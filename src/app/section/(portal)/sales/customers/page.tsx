@@ -28,6 +28,7 @@ interface LedgerEntry {
 
 export default function ListCustomersPage() {
   const [searchField, setSearchField] = useState<"name" | "mobile">("name");
+  const [sortBy, setSortBy] = useState<"-_id" | "name">("-_id");
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
@@ -54,7 +55,7 @@ export default function ListCustomersPage() {
   }
 
   const fetchCustomers = useCallback(
-    async (opts?: { page?: number; limit?: number; search?: string }) => {
+    async (opts?: { page?: number; limit?: number; search?: string; sort?: "-_id" | "name" }) => {
       setLoading(true);
       setError(null);
       try {
@@ -63,7 +64,7 @@ export default function ListCustomersPage() {
         const params = new URLSearchParams({
           page: String(targetPage),
           limit: String(targetLimit),
-          sort: "name",
+          sort: opts?.sort ?? sortBy,
         });
         if (opts?.search) params.set("search", opts.search);
 
@@ -88,7 +89,7 @@ export default function ListCustomersPage() {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit, sortBy]
   );
 
   useEffect(() => {
@@ -96,9 +97,10 @@ export default function ListCustomersPage() {
       page,
       limit,
       search: searchQuery.trim() || undefined,
+      sort: sortBy,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, limit]);
+  }, [page, limit, sortBy]);
 
   useLiveRefresh(
     ["customers", "sales_invoices", "sales_payments", "sales_returns"],
@@ -264,6 +266,19 @@ export default function ListCustomersPage() {
         >
           <option value="name">CUSTOMER NAME</option>
           <option value="mobile">MOBILE NUMBER</option>
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={(e) => {
+            setSortBy(e.target.value as "-_id" | "name");
+            if (page !== 1) setPage(1);
+          }}
+          aria-label="Sort customers"
+          className="input-premium min-w-[160px] font-medium text-slate-700"
+        >
+          <option value="-_id">NEWEST FIRST</option>
+          <option value="name">A - Z (NAME)</option>
         </select>
 
         <input

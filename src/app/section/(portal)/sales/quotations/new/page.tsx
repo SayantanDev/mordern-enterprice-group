@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 interface CustomerOption {
   _id: number;
@@ -27,6 +28,8 @@ interface CatalogItem {
   salesPrice?: number;
   salePrice?: number;
   wholesalePrice?: number;
+  openingStock?: number;
+  availableQuantity?: number;
 }
 
 interface QuotationLine {
@@ -126,7 +129,7 @@ function AddOrEditSalesQuotationContent() {
     Promise.all([
       fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
       fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/items?limit=all&populate=1&fields=name,uom,salesPrice,wholesalePrice", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
       .then(([custJson, refJson, itemJson]) => {
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
@@ -436,23 +439,35 @@ function AddOrEditSalesQuotationContent() {
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Quotation Date <span className="text-red-500">*</span>
             </label>
-            <input
-              type="date"
-              value={quotationDate}
-              onChange={(e) => setQuotationDate(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <PremiumDatePicker
+                value={quotationDate}
+                onChange={setQuotationDate}
+                placeholder="QUOTATION DATE"
+                ariaLabel="Quotation Date"
+                headerLabel="Quotation Date"
+                rangeStart={quotationDate}
+                rangeEnd={dueDate}
+                className="w-full"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Due Date <span className="text-red-500">*</span>
             </label>
-            <input
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <PremiumDatePicker
+                value={dueDate}
+                onChange={setDueDate}
+                placeholder="DUE DATE"
+                ariaLabel="Due Date"
+                headerLabel="Due Date"
+                rangeStart={quotationDate}
+                rangeEnd={dueDate}
+                className="w-full"
+              />
+            </div>
           </div>
 
           {/* Quotation Body & Terms */}
@@ -522,7 +537,14 @@ function AddOrEditSalesQuotationContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
-              {lines.map((line, idx) => (
+              {lines.map((line, idx) => {
+                const matchedItem = catalogItems.find((c) => c.name === line.itemName);
+                const availableStock = matchedItem
+                  ? (matchedItem.availableQuantity ?? matchedItem.openingStock ?? 0)
+                  : null;
+                const isOutOfStock =
+                  availableStock !== null && line.quantity > 0 && line.quantity > availableStock;
+                return (
                 <tr key={idx}>
                   <td className="border-r border-slate-200 p-1.5">
                     <SearchableSelect
@@ -582,14 +604,18 @@ function AddOrEditSalesQuotationContent() {
                       placeholder=""
                       onValueChange={(val) => updateLine(idx, { quantity: val })}
                       className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
-                        line.quantity <= 0 ? "bg-[#f8d7da]" : "bg-white"
+                        line.quantity <= 0 || isOutOfStock ? "bg-[#f8d7da]" : "bg-white"
                       }`}
                     />
-                    {line.quantity <= 0 && (
+                    {line.quantity <= 0 ? (
                       <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
                         REQUIRED
                       </div>
-                    )}
+                    ) : isOutOfStock ? (
+                      <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                        OUT OF STOCK ({availableStock})
+                      </div>
+                    ) : null}
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <input
@@ -640,7 +666,8 @@ function AddOrEditSalesQuotationContent() {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
 
               {/* Totals Footer Rows */}
               <tr>
