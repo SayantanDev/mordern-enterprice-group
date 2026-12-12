@@ -145,17 +145,22 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
 
 export default function SalesInvoicesPage() {
   const [searchField, setSearchField] = useState<
-  | "invoiceNo"
-  | "customerName"
-  | "customerMobile"
-  | "total"
-  | "due"
-  | "generatedBy"
->("invoiceNo");
+    | "invoiceNo"
+    | "customerName"
+    | "customerMobile"
+    | "total"
+    | "due"
+    | "generatedBy"
+  >("invoiceNo");
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-
+  const [paymentFilter, setPaymentFilter] = useState<
+    "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE"
+  >("");
+  const [deliveryFilter, setDeliveryFilter] = useState<
+    "" | "DELIVERED" | "PENDING"
+  >("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [total, setTotal] = useState(0);
@@ -506,20 +511,46 @@ export default function SalesInvoicesPage() {
   }
 
   const displayedInvoices = invoices.filter((inv) => {
+    // ── Payment status filter ──
+    if (paymentFilter) {
+      if (paymentFilter === "DUE") {
+        // DUE = anything not fully paid (unpaid OR partial)
+        if (inv.invoiceStatus === "PAID") return false;
+      } else if (inv.invoiceStatus !== paymentFilter) {
+        return false;
+      }
+    }
+
+    // ── Delivery status filter ──
+// DELIVERED = every item delivered (not mixed)
+// PENDING   = any item still not delivered (includes mixed)
+const fullyDelivered = inv.statusDelivered && !inv.hasMixedStatuses;
+if (deliveryFilter === "DELIVERED" && !fullyDelivered) return false;
+if (deliveryFilter === "PENDING" && fullyDelivered) return false;
+
+    // ── Text search by selected field ──
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    if (searchField === "invoiceNo")
-      return inv.invoiceNo.toLowerCase().includes(q);
-    if (searchField === "customer") {
-      return (
-        inv.customerName.toLowerCase().includes(q) ||
-        (inv.customerPhone || "").toLowerCase().includes(q)
-      );
+
+    switch (searchField) {
+      case "invoiceNo":
+        return inv.invoiceNo.toLowerCase().includes(q);
+      case "customerName":
+        return inv.customerName.toLowerCase().includes(q);
+      case "customerMobile":
+        return (inv.customerPhone || "").toLowerCase().includes(q);
+      case "total":
+        return String(inv.total).toLowerCase().includes(q);
+      case "due":
+        return String(inv.due).toLowerCase().includes(q);
+      case "generatedBy":
+        return ( 
+          inv.staffPrimary.toLowerCase().includes(q) ||
+          (inv.staffSecondary || "").toLowerCase().includes(q)
+        );
+      default:
+        return true;
     }
-    return (
-      inv.staffPrimary.toLowerCase().includes(q) ||
-      (inv.staffSecondary || "").toLowerCase().includes(q)
-    );
   });
   console.log("display Invoices ,", displayedInvoices);
 
@@ -609,6 +640,35 @@ export default function SalesInvoicesPage() {
           </svg>
           Search
         </button> */}
+        {/* Payment Status filter */}
+        <select
+          value={paymentFilter}
+          onChange={(e) =>
+            setPaymentFilter(
+              e.target.value as "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE",
+            )
+          }
+          className="input-premium min-w-[160px] font-medium text-slate-700"
+        >
+          <option value="">ALL PAYMENTS</option>
+          <option value="DUE">PAYMENT DUE</option>
+          <option value="UNPAID">UNPAID</option>
+          <option value="PARTIAL PAID">PARTIAL PAID</option>
+          <option value="PAID">PAID</option>
+        </select>
+
+        {/* Delivery Status filter */}
+        <select
+          value={deliveryFilter}
+          onChange={(e) =>
+            setDeliveryFilter(e.target.value as "" | "DELIVERED" | "PENDING")
+          }
+          className="input-premium min-w-[160px] font-medium text-slate-700"
+        >
+          <option value="">ALL STATUS</option>
+          <option value="DELIVERED">DELIVERED</option>
+          <option value="PENDING">PENDING</option>
+        </select>
         <button
           type="button"
           onClick={() => {
@@ -616,6 +676,8 @@ export default function SalesInvoicesPage() {
             setSearchQuery("");
             setDateFrom("");
             setDateTo("");
+            setPaymentFilter(""); // 👈 add
+            setDeliveryFilter(""); // 👈 add
             if (page !== 1) setPage(1);
             else fetchInvoices({ page: 1, limit });
           }}
