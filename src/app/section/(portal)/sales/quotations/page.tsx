@@ -11,12 +11,20 @@ import UpdateSalesQuotationModal from "@/components/UpdateSalesQuotationModal";
 import { downloadBillPdf } from "@/utils/downloadBillPdf";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
 
-
 function PrinterIcon() {
   return (
-    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round"
-        d="M6 9V2h12v7m0 5h2a2 2 0 002-2v-3a2 2 0 00-2-2H4a2 2 0 00-2 2v3a2 2 0 002 2h2m0 0v5h12v-5M6 14h12" />
+    <svg
+      className="h-3.5 w-3.5"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6 9V2h12v7m0 5h2a2 2 0 002-2v-3a2 2 0 00-2-2H4a2 2 0 00-2 2v3a2 2 0 002 2h2m0 0v5h12v-5M6 14h12"
+      />
     </svg>
   );
 }
@@ -25,18 +33,46 @@ function numberToWords(num: number): string {
   const n = Math.floor(Math.abs(num));
   if (n === 0) return "Zero";
   const ones = [
-    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
-    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
-    "Seventeen", "Eighteen", "Nineteen",
+    "",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten",
+    "Eleven",
+    "Twelve",
+    "Thirteen",
+    "Fourteen",
+    "Fifteen",
+    "Sixteen",
+    "Seventeen",
+    "Eighteen",
+    "Nineteen",
   ];
   const tens = [
-    "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+    "",
+    "",
+    "Twenty",
+    "Thirty",
+    "Forty",
+    "Fifty",
+    "Sixty",
+    "Seventy",
+    "Eighty",
+    "Ninety",
   ];
   function convertChunk(val: number): string {
     if (val === 0) return "";
     if (val < 20) return ones[val];
     if (val < 100) {
-      return tens[Math.floor(val / 10)] + (val % 10 ? ` ${ones[val % 10]}` : "");
+      return (
+        tens[Math.floor(val / 10)] + (val % 10 ? ` ${ones[val % 10]}` : "")
+      );
     }
     return `${ones[Math.floor(val / 100)]} Hundred${val % 100 ? ` ${convertChunk(val % 100)}` : ""}`;
   }
@@ -94,7 +130,6 @@ function formatTxnDate(iso?: string): string {
   hours = hours % 12 || 12;
   return `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${mins} ${ampm}`;
 }
-
 
 export default function ListSalesQuotationPage() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -227,7 +262,7 @@ export default function ListSalesQuotationPage() {
       }),
     {
       paused: Boolean(editQuotationId || viewQuotation || convertTarget),
-    }
+    },
   );
 
   useEffect(() => {
@@ -308,7 +343,7 @@ export default function ListSalesQuotationPage() {
         {
           method: "POST",
           headers: getClientAuthHeaders(),
-        }
+        },
       );
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Conversion failed");
@@ -341,12 +376,19 @@ export default function ListSalesQuotationPage() {
         <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
           List Sales Quotation
         </h1>
-        <Link
-          href="/section/sales/quotations/new"
-          className="btn-add"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+        <Link href="/section/sales/quotations/new" className="btn-add">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.4}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4v16m8-8H4"
+            />
           </svg>
           <span>Add Sales Quotation</span>
         </Link>
@@ -354,66 +396,194 @@ export default function ListSalesQuotationPage() {
 
       {/* Filter Bar */}
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (page !== 1) setPage(1);
-          else
-            fetchQuotations({
-              page: 1,
-              limit,
-              search: searchQuery.trim() || undefined,
-              referredBy: referredByFilter || undefined,
-            });
-        }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
-      >
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="SEARCH"
-          className="input-premium min-w-[220px] max-w-xs flex-1"
-        />
+  onSubmit={(e) => {
+    e.preventDefault();
+    if (page !== 1) setPage(1);
+    else
+      fetchQuotations({
+        page: 1,
+        limit,
+        search: searchQuery.trim() || undefined,
+        referredBy: referredByFilter || undefined,
+      });
+  }}
+  className="mb-5 flex flex-wrap items-center justify-center gap-3"
+>
+  <input
+    type="text"
+    value={searchQuery}
+    onChange={(e) => setSearchQuery(e.target.value)}
+    placeholder="SEARCH"
+    className="input-premium min-w-[220px] max-w-xs flex-1"
+  />
 
-        <div className="min-w-[200px]">
-          <SearchableSelect
-            value={referredByFilter}
-            onChange={setReferredByFilter}
-            options={[
-              { value: "", label: "SELECT REFERRED BY" },
-              ...referrers.map((r) => ({
-                value: String(r._id),
-                label: r.name,
-              })),
-            ]}
-            placeholder="SELECT REFERRED BY"
-            searchPlaceholder="Search referred by..."
-          />
-        </div>
+  <div className="min-w-[200px]">
+    <SearchableSelect
+      value={referredByFilter}
+      onChange={setReferredByFilter}
+      options={[
+        { value: "", label: "SELECT REFERRED BY" },
+        ...referrers.map((r) => ({
+          value: String(r._id),
+          label: r.name,
+        })),
+      ]}
+      placeholder="SELECT REFERRED BY"
+      searchPlaceholder="Search referred by..."
+    />
+  </div>
 
-        <button type="submit" className="btn-search">
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          Search
-        </button>
-      </form>
+  <button type="submit" className="btn-search">
+    <svg
+      className="h-3.5 w-3.5"
+      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round"
+        d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+    Search
+  </button>
+
+  {/* 👇 Clear button */}
+  <button
+    type="button"
+    onClick={() => {
+      setSearchQuery("");
+      setReferredByFilter("");
+      if (page !== 1) setPage(1);
+      else fetchQuotations({ page: 1, limit });
+    }}
+    className="btn-search"
+  >
+    <svg
+      className="h-3.5 w-3.5"
+      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}
+    >
+      <path strokeLinecap="round" strokeLinejoin="round"
+        d="M6 18L18 6M6 6l12 12" />
+    </svg>
+    Clear
+  </button>
+</form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
           {error}
         </div>
       )}
+      {/* Pagination — placed ABOVE the table */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
+        {/* Left: showing count + rows per page */}
+        <div className="flex items-center gap-4">
+          <span>
+            Showing{" "}
+            <strong className="font-semibold text-slate-800">
+              {total === 0 ? 0 : (page - 1) * limit + 1}
+            </strong>
+            –
+            <strong className="font-semibold text-slate-800">
+              {Math.min(page * limit, total)}
+            </strong>{" "}
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
+          </span>
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-slate-500">Rows:</span>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[12px] text-slate-700 transition focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Right: page controls */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+            Prev
+          </button>
+
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
+            .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+              if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+              acc.push(p);
+              return acc;
+            }, [])
+            .map((item, idx) =>
+              item === "ellipsis" ? (
+                <span key={`e-${idx}`} className="px-2 text-slate-400">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setPage(item)}
+                  disabled={loading}
+                  className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2.5 font-medium transition-colors ${
+                    item === page
+                      ? "border-[#2563eb] bg-[#2563eb] text-white shadow-sm shadow-blue-500/30"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
 
       {/* Table */}
       <div className="overflow-x-auto border border-slate-200">
@@ -718,7 +888,6 @@ export default function ListSalesQuotationPage() {
           </button>
         </div>
       </div>
-      
 
       {/* Quotation Print Modal */}
       {viewQuotation && (
@@ -738,7 +907,7 @@ export default function ListSalesQuotationPage() {
             {/* Title bar */}
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-3.5 print:hidden">
               <h2 className="text-lg font-bold text-slate-900">
-                Sales Quotation
+                Sales Quotation :{String(viewQuotation.quotationNo || "")}
               </h2>
               <button
                 type="button"
@@ -769,11 +938,26 @@ export default function ListSalesQuotationPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => downloadBillPdf("invoice-print-area", String(viewQuotation.quotationNo || "quotation"))}
+                    onClick={() =>
+                      downloadBillPdf(
+                        "invoice-print-area",
+                        String(viewQuotation.quotationNo || "quotation"),
+                      )
+                    }
                     className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                   >
-                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                    <svg
+                      className="h-3.5 w-3.5"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"
+                      />
                     </svg>
                     Download
                   </button>
@@ -781,7 +965,10 @@ export default function ListSalesQuotationPage() {
               </div>
 
               {/* ===== Printable Quotation Sheet ===== */}
-              <div id="invoice-print-area" className="bg-white text-[11px] text-black">
+              <div
+                id="invoice-print-area"
+                className="bg-white text-[11px] text-black"
+              >
                 <div className="border border-black">
                   {/* Company header */}
                   <div className="flex items-center gap-4 border-b border-black px-4 py-3">
@@ -791,11 +978,17 @@ export default function ListSalesQuotationPage() {
                         {companyInfo.name}
                       </h3>
                       {companyInfo.address && (
-                        <p className="text-[11px] uppercase">{companyInfo.address}</p>
+                        <p className="text-[11px] uppercase">
+                          {companyInfo.address}
+                        </p>
                       )}
                       <p className="text-[11px]">
-                        {companyInfo.phone ? `Phone No : ${companyInfo.phone}` : ""}{" "}
-                        {companyInfo.email ? `Email : ${companyInfo.email}` : ""}
+                        {companyInfo.phone
+                          ? `Phone No : ${companyInfo.phone}`
+                          : ""}{" "}
+                        {companyInfo.email
+                          ? `Email : ${companyInfo.email}`
+                          : ""}
                       </p>
                       {companyInfo.gstin && (
                         <p className="text-[11px] font-semibold uppercase">
@@ -808,15 +1001,21 @@ export default function ListSalesQuotationPage() {
                   {/* Buyer + Quotation meta */}
                   <div className="grid grid-cols-2 border-b border-black">
                     <div className="border-r border-black px-4 py-2.5">
-                      <p className="mb-1 font-bold">Buyer&apos;s Name and Address</p>
+                      <p className="mb-1 font-bold">
+                        Buyer&apos;s Name and Address
+                      </p>
                       <p className="uppercase">
                         {String(viewQuotation.customerName || "CASH")}
                       </p>
                       {Boolean(viewQuotation.customerMobile) && (
-                        <p>Phone No :- {String(viewQuotation.customerMobile)}</p>
+                        <p>
+                          Phone No :- {String(viewQuotation.customerMobile)}
+                        </p>
                       )}
                       {Boolean(viewQuotation.address) && (
-                        <p className="uppercase">{String(viewQuotation.address)}</p>
+                        <p className="uppercase">
+                          {String(viewQuotation.address)}
+                        </p>
                       )}
                     </div>
                     <div className="px-4 py-2.5">
@@ -825,7 +1024,9 @@ export default function ListSalesQuotationPage() {
                         {String(viewQuotation.quotationNo || "")}
                         <span className="ml-4">
                           <strong>Quotation Date :</strong>{" "}
-                          {formatDateDMY(String(viewQuotation.quotationDate || ""))}
+                          {formatDateDMY(
+                            String(viewQuotation.quotationDate || ""),
+                          )}
                         </span>
                       </p>
                       {Boolean(viewQuotation.dueDate) && (
@@ -841,9 +1042,15 @@ export default function ListSalesQuotationPage() {
                   <table className="w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-black font-bold">
-                        <th className="border-r border-black px-2 py-1.5">SI No</th>
-                        <th className="border-r border-black px-2 py-1.5">Item Name</th>
-                        <th className="border-r border-black px-2 py-1.5">Item Description</th>
+                        <th className="border-r border-black px-2 py-1.5">
+                          SI No
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5">
+                          Item Name
+                        </th>
+                        <th className="border-r border-black px-2 py-1.5">
+                          Item Description
+                        </th>
                         <th className="border-r border-black px-2 py-1.5 text-right">
                           Whole Sale Price
                         </th>
@@ -853,7 +1060,9 @@ export default function ListSalesQuotationPage() {
                         <th className="border-r border-black px-2 py-1.5 text-right">
                           Total Area
                         </th>
-                        <th className="border-r border-black px-2 py-1.5 text-right">Qty</th>
+                        <th className="border-r border-black px-2 py-1.5 text-right">
+                          Qty
+                        </th>
                         <th className="px-2 py-1.5 text-right">Net Price</th>
                       </tr>
                     </thead>
@@ -862,7 +1071,9 @@ export default function ListSalesQuotationPage() {
                         (viewQuotation.items as Record<string, unknown>[]) || []
                       ).map((it, i) => (
                         <tr key={i} className="align-top">
-                          <td className="border-r border-black px-2 py-1.5">{i + 1}</td>
+                          <td className="border-r border-black px-2 py-1.5">
+                            {i + 1}
+                          </td>
                           <td className="border-r border-black px-2 py-1.5 font-bold uppercase">
                             {String(it.itemName || "-")}
                           </td>
@@ -870,7 +1081,9 @@ export default function ListSalesQuotationPage() {
                             {String(it.description || "")}
                           </td>
                           <td className="border-r border-black px-2 py-1.5 text-right">
-                            {String(it.wholesalePrice ?? it.wholeSalePrice ?? 0)}
+                            {String(
+                              it.wholesalePrice ?? it.wholeSalePrice ?? 0,
+                            )}
                           </td>
                           <td className="border-r border-black px-2 py-1.5 text-right">
                             {String(it.unitPrice ?? 0)}
@@ -904,12 +1117,19 @@ export default function ListSalesQuotationPage() {
                     <div className="border-r border-black px-3 py-2">
                       <p className="mb-1 font-bold">Terms &amp; Conditions:</p>
                       <ol className="list-decimal space-y-0.5 pl-4 text-[10.5px]">
-                        <li>Receive your goods between 10days from the delivery date.</li>
                         <li>
-                          Check your goods before delivery, after deliver goods can not be changed.
+                          Receive your goods between 10days from the delivery
+                          date.
+                        </li>
+                        <li>
+                          Check your goods before delivery, after deliver goods
+                          can not be changed.
                         </li>
                         <li>Order can not cancelled after placing.</li>
-                        <li>Advance and payment is not refundable, only can be adjusted.</li>
+                        <li>
+                          Advance and payment is not refundable, only can be
+                          adjusted.
+                        </li>
                         <li>Delivery date is not fixed, it can be changed.</li>
                       </ol>
                     </div>
@@ -918,7 +1138,10 @@ export default function ListSalesQuotationPage() {
                       {[
                         ["Total Amount", viewQuotation.grandTotal ?? 0],
                         ["Discount (-)", viewQuotation.discount ?? 0],
-                        ["Shipping Charges(+)", viewQuotation.shippingCharge ?? 0],
+                        [
+                          "Shipping Charges(+)",
+                          viewQuotation.shippingCharge ?? 0,
+                        ],
                         ["Extra Charges(+)", viewQuotation.extraCharge ?? 0],
                       ].map(([label, val]) => (
                         <div
@@ -935,7 +1158,7 @@ export default function ListSalesQuotationPage() {
                           {String(
                             viewQuotation.payableAmount ??
                               viewQuotation.grandTotal ??
-                              0
+                              0,
                           )}
                         </span>
                       </div>
@@ -950,7 +1173,7 @@ export default function ListSalesQuotationPage() {
                             viewQuotation.dueAmount ??
                               viewQuotation.payableAmount ??
                               viewQuotation.grandTotal ??
-                              0
+                              0,
                           )}
                         </span>
                       </div>
@@ -964,8 +1187,8 @@ export default function ListSalesQuotationPage() {
                       Number(
                         viewQuotation.payableAmount ??
                           viewQuotation.grandTotal ??
-                          0
-                      )
+                          0,
+                      ),
                     )}{" "}
                     Only
                   </div>
@@ -974,11 +1197,17 @@ export default function ListSalesQuotationPage() {
                 {/* Separate Signatures Box */}
                 <div className="mt-3 grid grid-cols-2 border border-black">
                   <div className="flex flex-col items-center justify-end border-r border-black px-3 pb-3 pt-16">
-                    <span className="text-[11px]">Customer&apos;s Signature</span>
+                    <span className="text-[11px]">
+                      Customer&apos;s Signature
+                    </span>
                   </div>
                   <div className="flex flex-col items-center justify-between px-3 pb-3 pt-2">
-                    <span className="text-[11px] font-bold">For MODERN ENTERPRISE</span>
-                    <span className="mt-12 text-[11px]">Authorized Signatory</span>
+                    <span className="text-[11px] font-bold">
+                      For MODERN ENTERPRISE
+                    </span>
+                    <span className="mt-12 text-[11px]">
+                      Authorized Signatory
+                    </span>
                   </div>
                 </div>
               </div>

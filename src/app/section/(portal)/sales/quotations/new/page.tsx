@@ -59,8 +59,8 @@ function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
       ? round2((height * width) / 144)
       : Number(line.area) || 0;
   const quantity = Number(line.quantity) || 0;
-  console.log("new qty is ",quantity);
-  
+  console.log("new qty is ", quantity);
+
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
   return { ...line, height, width, area, quantity, unitPrice, netPrice };
@@ -127,9 +127,16 @@ function AddOrEditSalesQuotationContent() {
 
     const headers = getClientAuthHeaders();
     Promise.all([
-      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock", { headers }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", {
+        headers,
+      }).then((r) => (r.ok ? r.json() : { data: [] })),
+      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then(
+        (r) => (r.ok ? r.json() : { data: [] }),
+      ),
+      fetch(
+        "/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock",
+        { headers },
+      ).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
       .then(([custJson, refJson, itemJson]) => {
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
@@ -158,20 +165,20 @@ function AddOrEditSalesQuotationContent() {
             ? String(json.referredBy._id ?? "")
             : json.referredBy
               ? String(json.referredBy)
-              : ""
+              : "",
         );
         setCustomerId(
           json.customer && typeof json.customer === "object"
             ? String(json.customer._id ?? "")
             : json.customer
               ? String(json.customer)
-              : ""
+              : "",
         );
         setContact(json.customerMobile || "");
         setGstNo(json.gstNo || "");
         setAddress(json.address || "");
         setQuotationDate(
-          json.quotationDate ? String(json.quotationDate).slice(0, 10) : ""
+          json.quotationDate ? String(json.quotationDate).slice(0, 10) : "",
         );
         setDueDate(json.dueDate ? String(json.dueDate).slice(0, 10) : "");
         setQuotationBody(json.body || DEFAULT_BODY);
@@ -202,14 +209,16 @@ function AddOrEditSalesQuotationContent() {
                   wholesalePrice: Number(it.wholesalePrice) || 0,
                   netPrice: Number(it.netPrice) || 0,
                 },
-                false
-              )
+                false,
+              ),
             )
           : [];
         setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
       } catch (err) {
         if (active) {
-          setError(err instanceof Error ? err.message : "Failed to load quotation");
+          setError(
+            err instanceof Error ? err.message : "Failed to load quotation",
+          );
         }
       } finally {
         if (active) setLoadingEdit(false);
@@ -231,9 +240,15 @@ function AddOrEditSalesQuotationContent() {
     }
   }
 
-  function updateLine(idx: number, patch: Partial<QuotationLine>, recalcArea = false) {
+  function updateLine(
+    idx: number,
+    patch: Partial<QuotationLine>,
+    recalcArea = false,
+  ) {
     setLines((prev) =>
-      prev.map((l, i) => (i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l))
+      prev.map((l, i) =>
+        i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l,
+      ),
     );
   }
 
@@ -256,8 +271,12 @@ function AddOrEditSalesQuotationContent() {
     }
   }
 
-  const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
-  const payableAmount = round2(grandTotal - discount + shippingCharge + extraCharge);
+  const grandTotal = round2(
+    lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0),
+  );
+  const payableAmount = round2(
+    grandTotal - discount + shippingCharge + extraCharge,
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -282,7 +301,9 @@ function AddOrEditSalesQuotationContent() {
       const custObj = customers.find((c) => String(c._id) === customerId);
 
       const payload = {
-        ...(referredById ? { referredBy: Number(referredById), referredByName: refObj?.name } : {}),
+        ...(referredById
+          ? { referredBy: Number(referredById), referredByName: refObj?.name }
+          : {}),
         customer: Number(customerId),
         customerName: custObj?.name,
         customerMobile: contact.trim(),
@@ -329,7 +350,9 @@ function AddOrEditSalesQuotationContent() {
 
       router.push("/section/sales/quotations");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create quotation");
+      setError(
+        err instanceof Error ? err.message : "Failed to create quotation",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -538,134 +561,169 @@ function AddOrEditSalesQuotationContent() {
             </thead>
             <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
               {lines.map((line, idx) => {
-                const matchedItem = catalogItems.find((c) => c.name === line.itemName);
+                const matchedItem = catalogItems.find(
+                  (c) => c.name === line.itemName,
+                );
                 const availableStock = matchedItem
-                  ? (matchedItem.availableQuantity ?? matchedItem.openingStock ?? 0)
+                  ? (matchedItem.availableQuantity ??
+                    matchedItem.openingStock ??
+                    0)
                   : null;
                 const isOutOfStock =
-                  availableStock !== null && line.quantity > 0 && line.quantity > availableStock;
+                  availableStock !== null &&
+                  line.quantity > 0 &&
+                  line.quantity > availableStock;
                 return (
-                <tr key={idx}>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <SearchableSelect
-                      value={line.itemName}
-                      onChange={(val) => handleItemSelect(idx, val)}
-                      options={catalogItems.map((c) => ({
-                        value: c.name,
-                        label: c.name,
-                      }))}
-                      placeholder="SELECT ITEMS"
-                      searchPlaceholder="Search item..."
-                      className="h-8 border-transparent"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <input
-                      type="text"
-                      value={line.cuttingSize}
-                      onChange={(e) => updateLine(idx, { cuttingSize: e.target.value })}
-                      className="h-8 w-full px-2 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <input
-                      type="text"
-                      value={line.description}
-                      onChange={(e) => updateLine(idx, { description: e.target.value })}
-                      className="h-8 w-full px-2 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <NumberInput
-                      value={line.height}
-                      onValueChange={(val) => updateLine(idx, { height: val }, true)}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <NumberInput
-                      value={line.width}
-                      onValueChange={(val) => updateLine(idx, { width: val }, true)}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <NumberInput
-                      blankZero={false}
-                      value={line.area}
-                      onValueChange={(val) => updateLine(idx, { area: val }, false)}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <NumberInput
-                      min={1}
-                      value={line.quantity}
-                      placeholder=""
-                      onValueChange={(val) => updateLine(idx, { quantity: val })}
-                      className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
-                        line.quantity <= 0 || isOutOfStock ? "bg-[#f8d7da]" : "bg-white"
-                      }`}
-                    />
-                    {line.quantity <= 0 ? (
-                      <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                        REQUIRED
-                      </div>
-                    ) : isOutOfStock ? (
-                      <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                        OUT OF STOCK ({availableStock})
-                      </div>
-                    ) : null}
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <input
-                      type="text"
-                      value={line.uom}
-                      onChange={(e) => updateLine(idx, { uom: e.target.value })}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 p-1.5">
-                    <NumberInput
-                      value={line.unitPrice}
-                      onValueChange={(val) => updateLine(idx, { unitPrice: val })}
-                      className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                    />
-                  </td>
-                  <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">
-                    {line.wholesalePrice}
-                  </td>
-                  <td className="border-r border-slate-200 bg-[#d1e7dd] px-2.5 py-2 font-medium text-slate-900">
-                    {line.netPrice}
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex items-center justify-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={lines.length <= 1}
-                        onClick={() =>
-                          setLines((prev) => prev.filter((_, i) => i !== idx))
+                  <tr key={idx}>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <SearchableSelect
+                        value={line.itemName}
+                        onChange={(val) => handleItemSelect(idx, val)}
+                        options={catalogItems.map((c) => ({
+                          value: c.name,
+                          label: c.name,
+                        }))}
+                        placeholder="SELECT ITEMS"
+                        searchPlaceholder="Search item..."
+                        className="h-8 border-transparent"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <input
+                        type="text"
+                        value={line.cuttingSize}
+                        onChange={(e) =>
+                          updateLine(idx, { cuttingSize: e.target.value })
                         }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
-                      >
-                        −
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLines((prev) => [
-                            ...prev.slice(0, idx + 1),
-                            { ...line },
-                            ...prev.slice(idx + 1),
-                          ])
+                        className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <input
+                        type="text"
+                        value={line.description}
+                        onChange={(e) =>
+                          updateLine(idx, { description: e.target.value })
                         }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                        className="h-8 w-full px-2 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <NumberInput
+                        value={line.height}
+                        onValueChange={(val) =>
+                          updateLine(idx, { height: val }, true)
+                        }
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <NumberInput
+                        value={line.width}
+                        onValueChange={(val) =>
+                          updateLine(idx, { width: val }, true)
+                        }
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <NumberInput
+                        blankZero={false}
+                        value={line.area}
+                        onValueChange={(val) =>
+                          updateLine(idx, { area: val }, false)
+                        }
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <NumberInput
+                        min={1}
+                        value={line.quantity}
+                        placeholder=""
+                        onValueChange={(val) =>
+                          updateLine(idx, { quantity: val })
+                        }
+                        className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
+                          line.quantity <= 0 || isOutOfStock
+                            ? "bg-[#f8d7da]"
+                            : "bg-white"
+                        }`}
+                      />
+                      {line.quantity <= 0 ? (
+                        <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                          REQUIRED
+                        </div>
+                      ) : isOutOfStock ? (
+                        <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                          OUT OF STOCK ({availableStock})
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <input
+                        type="text"
+                        value={line.uom}
+                        onChange={(e) =>
+                          updateLine(idx, { uom: e.target.value })
+                        }
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 p-1.5">
+                      <NumberInput
+                        value={line.unitPrice}
+                        onValueChange={(val) =>
+                          updateLine(idx, { unitPrice: val })
+                        }
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                      />
+                    </td>
+                    <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">
+                      {line.wholesalePrice}
+                    </td>
+                    <td className="border-r border-slate-200 bg-[#d1e7dd] px-2.5 py-2 font-medium text-slate-900">
+                      {line.netPrice}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={lines.length <= 1}
+                          onClick={() =>
+                            setLines((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
+                        >
+                          −
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLines((prev) => [
+                              ...prev.slice(0, idx + 1),
+                              calcLine(
+                                {
+                                  ...line,
+                                  // new row, not the same DB line
+                                  cuttingSize: "", // cleared
+                                  description: "", // cleared
+                                  height: 0, // cleared
+                                  width: 0, // cleared
+                                  area: 0, // cleared
+                                },
+                                false,
+                              ),
+                              ...prev.slice(idx + 1),
+                            ])
+                          }
+                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
                 );
               })}
 
@@ -677,7 +735,10 @@ function AddOrEditSalesQuotationContent() {
                 >
                   TOTAL
                 </td>
-                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-medium">
+                <td
+                  colSpan={2}
+                  className="bg-slate-200/50 px-3 py-2 font-medium"
+                >
                   {grandTotal}
                 </td>
               </tr>

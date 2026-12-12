@@ -279,7 +279,7 @@ export default function SalesInvoiceBillModal({
         {/* Top Modal Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-3.5 print:hidden">
           <h2 id="bill-modal-title" className="text-lg font-bold text-slate-900">
-            Sales Invoice
+            Sales Invoice : {invoice?.invoiceNo}
           </h2>
           <button
             type="button"

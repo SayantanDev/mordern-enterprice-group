@@ -45,7 +45,9 @@ export default function ListCustomersPage() {
   const [editSaving, setEditSaving] = useState(false);
 
   // Ledger modal
-  const [ledgerCustomer, setLedgerCustomer] = useState<ApiCustomer | null>(null);
+  const [ledgerCustomer, setLedgerCustomer] = useState<ApiCustomer | null>(
+    null,
+  );
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
   const [ledgerLoading, setLedgerLoading] = useState(false);
 
@@ -55,7 +57,12 @@ export default function ListCustomersPage() {
   }
 
   const fetchCustomers = useCallback(
-    async (opts?: { page?: number; limit?: number; search?: string; sort?: "-_id" | "name" }) => {
+    async (opts?: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      sort?: "-_id" | "name";
+    }) => {
       setLoading(true);
       setError(null);
       try {
@@ -84,12 +91,14 @@ export default function ListCustomersPage() {
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load customers");
+        setError(
+          err instanceof Error ? err.message : "Failed to load customers",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit, sortBy]
+    [page, limit, sortBy],
   );
 
   useEffect(() => {
@@ -110,7 +119,7 @@ export default function ListCustomersPage() {
         limit,
         search: searchQuery.trim() || undefined,
       }),
-    { paused: Boolean(editCustomer || ledgerCustomer) }
+    { paused: Boolean(editCustomer || ledgerCustomer) },
   );
 
   useEffect(() => {
@@ -132,7 +141,14 @@ export default function ListCustomersPage() {
   }, [searchQuery, searchField]);
 
   function handleDownloadCsv() {
-    const headers = ["CUSTOMER NAME", "MOBILE NUMBER", "EMAIL ID", "ADDRESS", "TYPE", "BALANCE"];
+    const headers = [
+      "CUSTOMER NAME",
+      "MOBILE NUMBER",
+      "EMAIL ID",
+      "ADDRESS",
+      "TYPE",
+      "BALANCE",
+    ];
     const lines = [
       headers.join(","),
       ...rows.map((r) =>
@@ -143,10 +159,12 @@ export default function ListCustomersPage() {
           `"${(r.address || "").replace(/"/g, '""')}"`,
           `"${r.type || "CASH"}"`,
           r.balance ?? 0,
-        ].join(",")
+        ].join(","),
       ),
     ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -217,7 +235,8 @@ export default function ListCustomersPage() {
   const displayedRows = rows.filter((r) => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
-    if (searchField === "mobile") return (r.mobile || "").toLowerCase().includes(q);
+    if (searchField === "mobile")
+      return (r.mobile || "").toLowerCase().includes(q);
     return (r.name || "").toLowerCase().includes(q);
   });
 
@@ -234,12 +253,19 @@ export default function ListCustomersPage() {
         <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
           List Customers
         </h1>
-        <Link
-          href="/section/sales/customers/new"
-          className="btn-add"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+        <Link href="/section/sales/customers/new" className="btn-add">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.4}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4v16m8-8H4"
+            />
           </svg>
           <span>Add Customers</span>
         </Link>
@@ -289,11 +315,49 @@ export default function ListCustomersPage() {
           className="input-premium min-w-[240px] max-w-sm flex-1"
         />
 
-        <button type="submit" className="btn-search">
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+        {/* <button type="submit" className="btn-search">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           Search
+        </button> */}
+
+        {/* Clear */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchField("name");
+            setSearchQuery("");
+            setSortBy("-_id");
+            if (page !== 1) setPage(1);
+            else fetchCustomers({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
         </button>
 
         <button
@@ -304,7 +368,6 @@ export default function ListCustomersPage() {
           Download
         </button>
       </form>
-
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
           {error}
@@ -317,8 +380,12 @@ export default function ListCustomersPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-11 border-r border-slate-200 px-3 py-3 text-center" />
-              <th className="border-r border-slate-200 px-3 py-3">CUSTOMER NAME</th>
-              <th className="border-r border-slate-200 px-3 py-3">MOBILE NUMBER</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                CUSTOMER NAME
+              </th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                MOBILE NUMBER
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">EMAIL ID</th>
               <th className="border-r border-slate-200 px-3 py-3">ADDRESS</th>
               <th className="border-r border-slate-200 px-3 py-3">TYPE</th>
@@ -330,13 +397,19 @@ export default function ListCustomersPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={8} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={8}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading customers...
                 </td>
               </tr>
             ) : displayedRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={8}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No customers found.
                 </td>
               </tr>
@@ -352,8 +425,18 @@ export default function ListCustomersPage() {
                         title={`Edit ${cust.name}`}
                         className="inline-flex items-center justify-center text-[#54b800] hover:opacity-80"
                       >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
                         </svg>
                       </button>
                     </td>
@@ -377,10 +460,12 @@ export default function ListCustomersPage() {
                     </td>
                     <td className="px-3 py-2 text-center">
                       <Link
-                        href={`/section/sales/customers/ledger?${new URLSearchParams({
-                          customerId: rowId,
-                          ...(cust.name ? { customerName: cust.name } : {}),
-                        }).toString()}`}
+                        href={`/section/sales/customers/ledger?${new URLSearchParams(
+                          {
+                            customerId: rowId,
+                            ...(cust.name ? { customerName: cust.name } : {}),
+                          },
+                        ).toString()}`}
                         className="inline-flex items-center gap-1.5 rounded-sm bg-[#eab308] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-900 hover:bg-yellow-500"
                       >
                         CUSTOMER LEDGER
@@ -406,7 +491,8 @@ export default function ListCustomersPage() {
             <strong className="font-semibold text-slate-800">
               {Math.min(page * limit, total)}
             </strong>{" "}
-            of <strong className="font-semibold text-slate-800">{total}</strong> entries
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
           </span>
           <select
             value={limit}
@@ -433,7 +519,9 @@ export default function ListCustomersPage() {
             Previous
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
             .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
               acc.push(p);
@@ -457,7 +545,7 @@ export default function ListCustomersPage() {
                 >
                   {item}
                 </button>
-              )
+              ),
             )}
           <button
             type="button"
@@ -481,7 +569,9 @@ export default function ListCustomersPage() {
             className="w-full max-w-lg rounded-none bg-white p-6 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Customer</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                Edit Customer
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditCustomer(null)}
@@ -499,7 +589,9 @@ export default function ListCustomersPage() {
                   type="text"
                   value={editCustomer.name || ""}
                   onChange={(e) =>
-                    setEditCustomer((p) => (p ? { ...p, name: e.target.value } : null))
+                    setEditCustomer((p) =>
+                      p ? { ...p, name: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
@@ -512,40 +604,54 @@ export default function ListCustomersPage() {
                   type="text"
                   value={editCustomer.mobile || ""}
                   onChange={(e) =>
-                    setEditCustomer((p) => (p ? { ...p, mobile: e.target.value } : null))
+                    setEditCustomer((p) =>
+                      p ? { ...p, mobile: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Email</label>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Email
+                </label>
                 <input
                   type="email"
                   value={editCustomer.email || ""}
                   onChange={(e) =>
-                    setEditCustomer((p) => (p ? { ...p, email: e.target.value } : null))
+                    setEditCustomer((p) =>
+                      p ? { ...p, email: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Address</label>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Address
+                </label>
                 <input
                   type="text"
                   value={editCustomer.address || ""}
                   onChange={(e) =>
-                    setEditCustomer((p) => (p ? { ...p, address: e.target.value } : null))
+                    setEditCustomer((p) =>
+                      p ? { ...p, address: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Type</label>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Type
+                </label>
                 <select
                   value={editCustomer.type || "CASH"}
                   onChange={(e) =>
                     setEditCustomer((p) =>
-                      p ? { ...p, type: e.target.value as "CASH" | "CREDIT" } : null
+                      p
+                        ? { ...p, type: e.target.value as "CASH" | "CREDIT" }
+                        : null,
                     )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
@@ -599,7 +705,9 @@ export default function ListCustomersPage() {
             </div>
             <div className="overflow-y-auto p-6 text-xs">
               {ledgerLoading ? (
-                <p className="py-8 text-center text-slate-500">Loading ledger...</p>
+                <p className="py-8 text-center text-slate-500">
+                  Loading ledger...
+                </p>
               ) : ledgerEntries.length === 0 ? (
                 <p className="py-8 text-center text-slate-500">
                   No ledger transactions found.
@@ -608,11 +716,21 @@ export default function ListCustomersPage() {
                 <table className="w-full border-collapse border border-slate-200 text-left">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
-                      <th className="border-r border-slate-200 px-3 py-2">DATE</th>
-                      <th className="border-r border-slate-200 px-3 py-2">TYPE</th>
-                      <th className="border-r border-slate-200 px-3 py-2">REF NO</th>
-                      <th className="border-r border-slate-200 px-3 py-2 text-right">DEBIT</th>
-                      <th className="border-r border-slate-200 px-3 py-2 text-right">CREDIT</th>
+                      <th className="border-r border-slate-200 px-3 py-2">
+                        DATE
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2">
+                        TYPE
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2">
+                        REF NO
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2 text-right">
+                        DEBIT
+                      </th>
+                      <th className="border-r border-slate-200 px-3 py-2 text-right">
+                        CREDIT
+                      </th>
                       <th className="px-3 py-2 text-right">BALANCE</th>
                     </tr>
                   </thead>
@@ -620,10 +738,16 @@ export default function ListCustomersPage() {
                     {ledgerEntries.map((entry, idx) => (
                       <tr key={idx}>
                         <td className="border-r border-slate-200 px-3 py-2">
-                          {entry.date ? new Date(entry.date).toLocaleDateString("en-IN") : "-"}
+                          {entry.date
+                            ? new Date(entry.date).toLocaleDateString("en-IN")
+                            : "-"}
                         </td>
-                        <td className="border-r border-slate-200 px-3 py-2">{entry.type || "-"}</td>
-                        <td className="border-r border-slate-200 px-3 py-2">{entry.refNo || "-"}</td>
+                        <td className="border-r border-slate-200 px-3 py-2">
+                          {entry.type || "-"}
+                        </td>
+                        <td className="border-r border-slate-200 px-3 py-2">
+                          {entry.refNo || "-"}
+                        </td>
                         <td className="border-r border-slate-200 px-3 py-2 text-right">
                           {entry.debit ?? 0}
                         </td>

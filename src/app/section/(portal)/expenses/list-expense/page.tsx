@@ -268,7 +268,7 @@ export default function ListExpensesPage() {
           rangeEnd={dateTo}
           className="flex-1"
         />
-        <button
+        {/* <button
           type="submit"
           className="inline-flex h-11 items-center justify-center gap-1.5 rounded bg-[#2563eb] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
         >
@@ -286,6 +286,30 @@ export default function ListExpensesPage() {
             />
           </svg>
           Search
+        </button> */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchQuery("");
+            if (page !== 1) setPage(1);
+            else fetchExpenses({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
         </button>
       </form>
 

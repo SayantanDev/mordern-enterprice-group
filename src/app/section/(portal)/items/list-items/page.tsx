@@ -193,53 +193,150 @@ export default function ListItemsPage() {
 
       {/* Search & Download */}
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (page !== 1) setPage(1);
-          else fetchItems();
-        }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
-      >
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="SEARCH"
-          className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
-        />
-        <button
-          type="submit"
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
-        >
-          <svg
-            className="h-3.5 w-3.5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          Search
-        </button>
-        <button
-          type="button"
-          onClick={handleDownload}
-          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
-        >
-          Download
-        </button>
-      </form>
+  onSubmit={(e) => {
+    e.preventDefault();
+    if (page !== 1) setPage(1);
+    else fetchItems();
+  }}
+  className="mb-5 flex flex-wrap items-center justify-center gap-3"
+>
+  <input
+    type="text"
+    value={search}
+    onChange={(e) => setSearch(e.target.value)}
+    placeholder="SEARCH"
+    className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+  />
+
+  {/* <button
+    type="submit"
+    className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
+  >
+    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+      <path strokeLinecap="round" strokeLinejoin="round"
+        d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+    </svg>
+    Search
+  </button> */}
+
+  {/* 👇 Clear */}
+  <button
+    type="button"
+    onClick={() => {
+      setSearch("");
+      if (page !== 1) setPage(1);
+      else fetchItems();
+    }}
+    className="btn-search"
+  >
+    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+    Clear
+  </button>
+
+  <button
+    type="button"
+    onClick={handleDownload}
+    className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
+  >
+    Download
+  </button>
+</form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
           {error}
         </div>
       )}
+      {/* Pagination — placed ABOVE the table */}
+<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
+  {/* Left: showing count + rows per page */}
+  <div className="flex items-center gap-4">
+    <span>
+      Showing{" "}
+      <strong className="font-semibold text-slate-800">
+        {total === 0 ? 0 : (page - 1) * limit + 1}
+      </strong>
+      –
+      <strong className="font-semibold text-slate-800">
+        {Math.min(page * limit, total)}
+      </strong>{" "}
+      of <strong className="font-semibold text-slate-800">{total}</strong> entries
+    </span>
+
+    <label className="flex items-center gap-1.5">
+      <span className="text-slate-500">Rows:</span>
+      <select
+        value={limit}
+        onChange={(e) => {
+          setLimit(Number(e.target.value));
+          setPage(1);
+        }}
+        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[12px] text-slate-700 transition focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+      >
+        <option value={10}>10</option>
+        <option value={20}>20</option>
+        <option value={50}>50</option>
+        <option value={100}>100</option>
+      </select>
+    </label>
+  </div>
+
+  {/* Right: page controls */}
+  <div className="flex items-center gap-1">
+    <button
+      type="button"
+      onClick={() => setPage((p) => Math.max(1, p - 1))}
+      disabled={page <= 1 || loading}
+      className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+      Prev
+    </button>
+
+    {Array.from({ length: totalPages }, (_, i) => i + 1)
+      .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+      .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+        if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+        acc.push(p);
+        return acc;
+      }, [])
+      .map((item, idx) =>
+        item === "ellipsis" ? (
+          <span key={`e-${idx}`} className="px-2 text-slate-400">…</span>
+        ) : (
+          <button
+            key={item}
+            type="button"
+            onClick={() => setPage(item)}
+            disabled={loading}
+            className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2.5 font-medium transition-colors ${
+              item === page
+                ? "border-[#2563eb] bg-[#2563eb] text-white shadow-sm shadow-blue-500/30"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {item}
+          </button>
+        )
+      )}
+
+    <button
+      type="button"
+      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+      disabled={page >= totalPages || loading}
+      className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      Next
+      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </button>
+  </div>
+</div>
 
       {/* Items Table */}
       <div className="overflow-x-auto border border-slate-200">

@@ -90,7 +90,9 @@ export default function SalesReturnsPage() {
         };
 
         if (!res.ok) {
-          throw new Error(json.error || json.message || "Failed to load invoices");
+          throw new Error(
+            json.error || json.message || "Failed to load invoices",
+          );
         }
 
         const list = json.data || [];
@@ -98,12 +100,14 @@ export default function SalesReturnsPage() {
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load invoices");
+        setError(
+          err instanceof Error ? err.message : "Failed to load invoices",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
@@ -152,7 +156,9 @@ export default function SalesReturnsPage() {
   async function openReturnModal(inv: ApiSalesInvoice) {
     const id = String(inv._id ?? inv.id ?? "");
     const custObj =
-      typeof inv.customer === "object" && inv.customer ? inv.customer : undefined;
+      typeof inv.customer === "object" && inv.customer
+        ? inv.customer
+        : undefined;
     const custName = inv.customerName || custObj?.name || "CASH";
 
     setReturnTarget({
@@ -181,7 +187,8 @@ export default function SalesReturnsPage() {
         }[];
         error?: string;
       };
-      if (!res.ok) throw new Error(json.error || "Failed to load invoice items");
+      if (!res.ok)
+        throw new Error(json.error || "Failed to load invoice items");
 
       setReturnLines(
         (json.items || []).map((l) => ({
@@ -193,10 +200,12 @@ export default function SalesReturnsPage() {
           quantity: Number(l.quantity) || 0,
           returnedQuantity: Number(l.returnedQuantity) || 0,
           returnQuantity: 0,
-        }))
+        })),
       );
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : "Failed to load invoice");
+      setModalError(
+        err instanceof Error ? err.message : "Failed to load invoice",
+      );
     } finally {
       setModalLoading(false);
     }
@@ -234,7 +243,8 @@ export default function SalesReturnsPage() {
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Failed to submit sales return");
+      if (!res.ok)
+        throw new Error(json.error || "Failed to submit sales return");
 
       showToast(`Sales return recorded for ${returnTarget.invoiceNo}`);
       setReturnTarget(null);
@@ -244,7 +254,9 @@ export default function SalesReturnsPage() {
         search: searchQuery.trim() || undefined,
       });
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : "Failed to submit sales return");
+      setModalError(
+        err instanceof Error ? err.message : "Failed to submit sales return",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -253,9 +265,12 @@ export default function SalesReturnsPage() {
   const returnTotalPreview = round2(
     returnLines.reduce(
       (sum, l) =>
-        sum + (l.area > 0 ? l.area : 1) * (Number(l.returnQuantity) || 0) * l.unitPrice,
-      0
-    )
+        sum +
+        (l.area > 0 ? l.area : 1) *
+          (Number(l.returnQuantity) || 0) *
+          l.unitPrice,
+      0,
+    ),
   );
 
   return (
@@ -292,7 +307,7 @@ export default function SalesReturnsPage() {
           className="input-premium w-full max-w-sm"
         />
 
-        <button type="submit" className="btn-search">
+        {/* <button type="submit" className="btn-search">
           <svg
             className="h-3.5 w-3.5"
             fill="none"
@@ -307,14 +322,152 @@ export default function SalesReturnsPage() {
             />
           </svg>
           Search
+        </button> */}
+
+        {/* 👇 Clear button */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchQuery("");
+            if (page !== 1) setPage(1);
+            else fetchInvoices({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
         </button>
       </form>
-
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
           {error}
         </div>
       )}
+      {/* Pagination — placed ABOVE the table */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
+        {/* Left: showing count + rows per page */}
+        <div className="flex items-center gap-4">
+          <span>
+            Showing{" "}
+            <strong className="font-semibold text-slate-800">
+              {total === 0 ? 0 : (page - 1) * limit + 1}
+            </strong>
+            –
+            <strong className="font-semibold text-slate-800">
+              {Math.min(page * limit, total)}
+            </strong>{" "}
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
+          </span>
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-slate-500">Rows:</span>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[12px] text-slate-700 transition focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </label>
+        </div>
+
+        {/* Right: page controls */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+            Prev
+          </button>
+
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
+            .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+              if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+              acc.push(p);
+              return acc;
+            }, [])
+            .map((item, idx) =>
+              item === "ellipsis" ? (
+                <span key={`e-${idx}`} className="px-2 text-slate-400">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setPage(item)}
+                  disabled={loading}
+                  className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2.5 font-medium transition-colors ${
+                    item === page
+                      ? "border-[#2563eb] bg-[#2563eb] text-white shadow-sm shadow-blue-500/30"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
 
       {/* Sales Return Table */}
       <div className="overflow-x-auto border border-slate-200">
@@ -328,7 +481,9 @@ export default function SalesReturnsPage() {
               <th className="border-r border-slate-200 px-3 py-3">
                 DELIVERY DATE &amp; TIME
               </th>
-              <th className="w-32 border-r border-slate-200 px-3 py-3">TOTAL</th>
+              <th className="w-32 border-r border-slate-200 px-3 py-3">
+                TOTAL
+              </th>
               <th className="w-32 border-r border-slate-200 px-3 py-3">DUE</th>
               <th className="w-28 px-3 py-3 text-center">RETURN</th>
             </tr>
@@ -337,13 +492,19 @@ export default function SalesReturnsPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={6}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading invoices...
                 </td>
               </tr>
             ) : invoices.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={6}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No invoices found.
                 </td>
               </tr>
@@ -355,12 +516,15 @@ export default function SalesReturnsPage() {
                     ? inv.customer
                     : undefined;
                 const custName = inv.customerName || custObj?.name || "CASH";
-                const totalAmt = Number(inv.payableAmount ?? inv.grandTotal ?? 0);
+                const totalAmt = Number(
+                  inv.payableAmount ?? inv.grandTotal ?? 0,
+                );
                 const dueAmt = Number(inv.dueAmount ?? 0);
                 const deliveryStr = [inv.deliveryDate, inv.deliveryTime]
                   .filter(Boolean)
                   .join(" ");
-                const canReturn = !inv.isCancel && (Boolean(inv.isDelivered) || dueAmt <= 0);
+                const canReturn =
+                  !inv.isCancel && (Boolean(inv.isDelivered) || dueAmt <= 0);
 
                 return (
                   <tr key={rowId} className="hover:bg-slate-50/70">
@@ -410,7 +574,8 @@ export default function SalesReturnsPage() {
             <strong className="font-semibold text-slate-800">
               {Math.min(page * limit, total)}
             </strong>{" "}
-            of <strong className="font-semibold text-slate-800">{total}</strong> entries
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
           </span>
 
           <label className="flex items-center gap-1.5">
@@ -442,7 +607,9 @@ export default function SalesReturnsPage() {
           </button>
 
           {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
             .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
               acc.push(p);
@@ -467,7 +634,7 @@ export default function SalesReturnsPage() {
                 >
                   {item}
                 </button>
-              )
+              ),
             )}
 
           <button
@@ -503,13 +670,26 @@ export default function SalesReturnsPage() {
                 aria-label="Close modal"
                 className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
                 </svg>
               </button>
             </div>
 
-            <form onSubmit={handleSubmitReturn} className="overflow-y-auto px-6 py-5">
+            <form
+              onSubmit={handleSubmitReturn}
+              className="overflow-y-auto px-6 py-5"
+            >
               <div className="mb-4 flex flex-wrap justify-between gap-3 border border-slate-200 bg-slate-50/60 px-4 py-2.5 text-xs font-semibold text-slate-700">
                 <span>INVOICE NO : {returnTarget.invoiceNo}</span>
                 <span>CUSTOMER : {returnTarget.customerName}</span>
@@ -530,19 +710,31 @@ export default function SalesReturnsPage() {
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase text-slate-600">
-                        <th className="border-r border-slate-200 px-3 py-2">ITEM</th>
-                        <th className="border-r border-slate-200 px-3 py-2">CUTTING SIZE</th>
-                        <th className="border-r border-slate-200 px-3 py-2 text-right">QTY</th>
-                        <th className="border-r border-slate-200 px-3 py-2 text-right">RETURNED</th>
-                        <th className="border-r border-slate-200 px-3 py-2 text-right">RATE</th>
-                        <th className="w-32 px-3 py-2 text-right">RETURN QTY</th>
+                        <th className="border-r border-slate-200 px-3 py-2">
+                          ITEM
+                        </th>
+                        <th className="border-r border-slate-200 px-3 py-2">
+                          CUTTING SIZE
+                        </th>
+                        <th className="border-r border-slate-200 px-3 py-2 text-right">
+                          QTY
+                        </th>
+                        <th className="border-r border-slate-200 px-3 py-2 text-right">
+                          RETURNED
+                        </th>
+                        <th className="border-r border-slate-200 px-3 py-2 text-right">
+                          RATE
+                        </th>
+                        <th className="w-32 px-3 py-2 text-right">
+                          RETURN QTY
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {returnLines.map((line, idx) => {
                         const maxReturnable = Math.max(
                           0,
-                          line.quantity - line.returnedQuantity
+                          line.quantity - line.returnedQuantity,
                         );
                         return (
                           <tr key={line._id}>
@@ -572,12 +764,14 @@ export default function SalesReturnsPage() {
                                 onChange={(e) => {
                                   const val = Math.min(
                                     maxReturnable,
-                                    Math.max(0, Number(e.target.value) || 0)
+                                    Math.max(0, Number(e.target.value) || 0),
                                   );
                                   setReturnLines((prev) =>
                                     prev.map((row, i) =>
-                                      i === idx ? { ...row, returnQuantity: val } : row
-                                    )
+                                      i === idx
+                                        ? { ...row, returnQuantity: val }
+                                        : row,
+                                    ),
                                   );
                                 }}
                                 className="h-8 w-24 rounded-lg border border-slate-300 px-2 text-right text-xs focus:border-amber-500 focus:outline-none disabled:bg-slate-100"

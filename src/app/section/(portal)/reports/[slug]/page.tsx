@@ -810,11 +810,36 @@ export default function DynamicReportPage() {
           </label>
         )}
 
-        <button type="submit" className="btn-search">
+                {/* Search — keep it so the report can be generated */}
+        {/* <button type="submit" className="btn-search">
           <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+            <path strokeLinecap="round" strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
           </svg>
           Search
+        </button> */}
+
+        {/* Clear — resets EVERY filter on this report */}
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedUsers([]);
+            setSelectedModes([]);
+            setSelectedItems([]);
+            setSelectedRefBys([]);
+            setStatusFilter("");
+            setDateFrom("");
+            setDateTo("");
+            setLowOnly(false);
+            if (page !== 1) setPage(1);
+            else fetchReport();
+          }}
+          className="btn-search"
+        >
+          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+          Clear
         </button>
 
         {(config.supportsStatusFilter || normalizedSlug === "itemwise-sales") && (

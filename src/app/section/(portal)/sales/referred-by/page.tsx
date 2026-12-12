@@ -55,19 +55,24 @@ export default function ListReferredByPage() {
           pages?: number;
           error?: string;
         };
-        if (!res.ok) throw new Error(json.error || "Failed to load referred by list");
+        if (!res.ok)
+          throw new Error(json.error || "Failed to load referred by list");
 
         const list = json.data || [];
         setRows(list);
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load referred by list");
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load referred by list",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
@@ -140,12 +145,19 @@ export default function ListReferredByPage() {
         <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
           List Referred By
         </h1>
-        <Link
-          href="/section/sales/referred-by/new"
-          className="btn-add"
-        >
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+        <Link href="/section/sales/referred-by/new" className="btn-add">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.4}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M12 4v16m8-8H4"
+            />
           </svg>
           <span>Add Referred By</span>
         </Link>
@@ -172,11 +184,48 @@ export default function ListReferredByPage() {
           placeholder="SEARCH NAME / MOBILE"
           className="input-premium w-full max-w-sm"
         />
-        <button type="submit" className="btn-search">
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+
+        {/* <button type="submit" className="btn-search">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           Search
+        </button> */}
+
+        {/* 👇 Clear */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchQuery("");
+            if (page !== 1) setPage(1);
+            else fetchList({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
         </button>
       </form>
 
@@ -193,7 +242,9 @@ export default function ListReferredByPage() {
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-11 border-r border-slate-200 px-3 py-3 text-center" />
               <th className="border-r border-slate-200 px-3 py-3">NAME</th>
-              <th className="border-r border-slate-200 px-3 py-3">MOBILE NUMBER</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                MOBILE NUMBER
+              </th>
               <th className="px-3 py-3">ADDRESS</th>
             </tr>
           </thead>
@@ -201,13 +252,19 @@ export default function ListReferredByPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={4} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={4}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading referred by list...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={4}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No records found.
                 </td>
               </tr>
@@ -223,8 +280,18 @@ export default function ListReferredByPage() {
                         title={`Edit ${row.name}`}
                         className="inline-flex items-center justify-center text-[#54b800] hover:opacity-80"
                       >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
                         </svg>
                       </button>
                     </td>
@@ -254,7 +321,8 @@ export default function ListReferredByPage() {
           <strong className="font-semibold text-slate-800">
             {Math.min(page * limit, total)}
           </strong>{" "}
-          of <strong className="font-semibold text-slate-800">{total}</strong> entries
+          of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+          entries
         </span>
 
         <div className="flex items-center gap-1">
@@ -267,7 +335,9 @@ export default function ListReferredByPage() {
             Previous
           </button>
           {Array.from({ length: totalPages }, (_, i) => i + 1)
-            .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
             .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
               if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
               acc.push(p);
@@ -291,7 +361,7 @@ export default function ListReferredByPage() {
                 >
                   {item}
                 </button>
-              )
+              ),
             )}
           <button
             type="button"
@@ -315,7 +385,9 @@ export default function ListReferredByPage() {
             className="w-full max-w-md rounded-none bg-white p-6 shadow-2xl"
           >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Referred By</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                Edit Referred By
+              </h2>
               <button
                 type="button"
                 onClick={() => setEditRow(null)}
@@ -326,12 +398,16 @@ export default function ListReferredByPage() {
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Name *</label>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Name *
+                </label>
                 <input
                   type="text"
                   value={editRow.name || ""}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, name: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, name: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
@@ -344,18 +420,24 @@ export default function ListReferredByPage() {
                   type="text"
                   value={editRow.mobile || ""}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, mobile: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, mobile: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-semibold text-slate-700">Address</label>
+                <label className="mb-1 block font-semibold text-slate-700">
+                  Address
+                </label>
                 <input
                   type="text"
                   value={editRow.address || ""}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, address: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, address: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />

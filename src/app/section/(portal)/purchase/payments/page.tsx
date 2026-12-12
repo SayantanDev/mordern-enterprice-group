@@ -68,7 +68,8 @@ export default function ListSupplierPaymentPage() {
           pages?: number;
           error?: string;
         };
-        if (!res.ok) throw new Error(json.error || "Failed to load supplier payments");
+        if (!res.ok)
+          throw new Error(json.error || "Failed to load supplier payments");
 
         const list = json.data || [];
         setRows(list);
@@ -76,13 +77,15 @@ export default function ListSupplierPaymentPage() {
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Failed to load supplier payments"
+          err instanceof Error
+            ? err.message
+            : "Failed to load supplier payments",
         );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
@@ -176,11 +179,45 @@ export default function ListSupplierPaymentPage() {
           placeholder="SEARCH"
           className="input-premium w-full max-w-sm"
         />
-        <button type="submit" className="btn-search">
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+        {/* <button type="submit" className="btn-search">
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           Search
+        </button> */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearchQuery("");
+            if (page !== 1) setPage(1);
+            else fetchPayments({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
         </button>
       </form>
 
@@ -196,9 +233,15 @@ export default function ListSupplierPaymentPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-11 border-r border-slate-200 px-3 py-3 text-center" />
-              <th className="border-r border-slate-200 px-3 py-3">RECEIPT NO</th>
-              <th className="border-r border-slate-200 px-3 py-3">RECEIPT DATE</th>
-              <th className="border-r border-slate-200 px-3 py-3">INVOICE NO</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                RECEIPT NO
+              </th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                RECEIPT DATE
+              </th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                INVOICE NO
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">SUPPLIER</th>
               <th className="border-r border-slate-200 px-3 py-3">AMOUNT</th>
               <th className="border-r border-slate-200 px-3 py-3">MODE</th>
@@ -210,7 +253,10 @@ export default function ListSupplierPaymentPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={9} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={9}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading supplier payments...
                 </td>
               </tr>
@@ -238,8 +284,18 @@ export default function ListSupplierPaymentPage() {
                         onClick={() => setEditRow({ ...row })}
                         className="inline-flex items-center justify-center text-[#54b800] hover:opacity-80"
                       >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
                         </svg>
                       </button>
                     </td>
@@ -265,7 +321,11 @@ export default function ListSupplierPaymentPage() {
                       {row.remarks || ""}
                     </td>
                     <td className="px-3 py-3 uppercase">
-                      {(addedByObj?.fullName || addedByObj?.username || "ADMIN").toUpperCase()}
+                      {(
+                        addedByObj?.fullName ||
+                        addedByObj?.username ||
+                        "ADMIN"
+                      ).toUpperCase()}
                     </td>
                   </tr>
                 );
@@ -286,7 +346,8 @@ export default function ListSupplierPaymentPage() {
           <strong className="font-semibold text-slate-800">
             {Math.min(page * limit, total)}
           </strong>{" "}
-          of <strong className="font-semibold text-slate-800">{total}</strong> entries
+          of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+          entries
         </span>
 
         <div className="flex items-center gap-1">
@@ -299,10 +360,7 @@ export default function ListSupplierPaymentPage() {
             Previous
           </button>
           {total > 0 && (
-            <button
-              type="button"
-              className="page-btn-active"
-            >
+            <button type="button" className="page-btn-active">
               {page}
             </button>
           )}
@@ -348,7 +406,7 @@ export default function ListSupplierPaymentPage() {
                   value={editRow.amount ?? 0}
                   onChange={(e) =>
                     setEditRow((p) =>
-                      p ? { ...p, amount: Number(e.target.value) } : null
+                      p ? { ...p, amount: Number(e.target.value) } : null,
                     )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
@@ -359,7 +417,9 @@ export default function ListSupplierPaymentPage() {
                 <select
                   value={editRow.mode || "CASH"}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, mode: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, mode: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 >
@@ -376,7 +436,9 @@ export default function ListSupplierPaymentPage() {
                   type="text"
                   value={editRow.txnNo || ""}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, txnNo: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, txnNo: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
@@ -387,7 +449,9 @@ export default function ListSupplierPaymentPage() {
                   type="text"
                   value={editRow.remarks || ""}
                   onChange={(e) =>
-                    setEditRow((p) => (p ? { ...p, remarks: e.target.value } : null))
+                    setEditRow((p) =>
+                      p ? { ...p, remarks: e.target.value } : null,
+                    )
                   }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
