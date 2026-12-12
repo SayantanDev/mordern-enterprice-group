@@ -18,6 +18,10 @@ export default function AddExpensePage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  console.log("Selected Category ID:", categoryId);
+  console.log("Entered Amount:", amount);
+  console.log("Categories:", categories);
+
   // load category dropdown options
   useEffect(() => {
     (async () => {
@@ -25,13 +29,18 @@ export default function AddExpensePage() {
         const res = await fetch("/api/expense-categories", {
           headers: { ...getClientAuthHeaders() },
         });
+
         const json = await res.json().catch(() => ({}));
-        const list = Array.isArray(json) ? json : json.categories ?? [];
+        const list = Array.isArray(json)
+          ? json
+          : (json.categories ?? json.data ?? []);
+        console.log("api categories ", list);
+
         setCategories(
           list.map((c: any) => ({
             id: String(c.id ?? c._id),
             name: c.name ?? c.category_name ?? "",
-          }))
+          })),
         );
       } catch {
         /* ignore — dropdown just stays empty */

@@ -291,8 +291,9 @@ export default function ListExpensesPage() {
             ) : (
               rows.map((exp) => {
                 const rowId = String(exp._id ?? exp.id ?? "");
-                const category = exp.category || exp.categoryName || "-";
-                const payee = exp.payee || exp.payeeName || "";
+                const category = exp.categoryName || exp.category || "-";
+                // console.log("category name is ",exp);
+                const payee = exp.addedByName || "";
                 return (
                   <tr key={rowId} className="hover:bg-slate-50/60">
                     {/* Edit pencil */}
