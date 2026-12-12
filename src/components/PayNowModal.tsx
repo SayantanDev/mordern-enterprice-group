@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { getClientAuthHeaders } from "@/utils/clientAuth";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  createIdempotencyKey,
+  getClientAuthHeaders,
+} from "@/utils/clientAuth";
 import NumberInput from "./NumberInput";
 
 const PAYMENT_MODE_OPTIONS = [
@@ -56,9 +59,11 @@ export default function PayNowModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idemKeyRef = useRef<string>("");
 
   useEffect(() => {
     if (!target) return;
+    idemKeyRef.current = createIdempotencyKey();
     setPaymentDate(target.paymentDate || "");
     setPayAmount(target.payAmount);
     setMode(target.mode || "CASH");
@@ -123,6 +128,7 @@ export default function PayNowModal({
         method,
         headers: {
           "Content-Type": "application/json",
+          "x-idempotency-key": idemKeyRef.current || createIdempotencyKey(),
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify(payload),
@@ -132,6 +138,7 @@ export default function PayNowModal({
       if (!res.ok) {
         throw new Error(json.error || "Failed to save payment");
       }
+      idemKeyRef.current = createIdempotencyKey();
 
       onToast(
         isEdit

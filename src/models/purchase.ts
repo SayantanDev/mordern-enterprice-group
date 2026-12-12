@@ -46,6 +46,7 @@ export interface IPurchaseInvoice extends BaseFields {
   dueAmount: number;
   isPrint: boolean;
   isReturn: boolean;
+  isReturning?: boolean;
   purchaseReturn?: number;
 }
 
@@ -63,6 +64,7 @@ const purchaseInvoiceSchema = new Schema<IPurchaseInvoice>({
   dueAmount: { type: Number, default: 0 },
   isPrint: { type: Boolean, default: false },
   isReturn: { type: Boolean, default: false },
+  isReturning: { type: Boolean, default: false },
   purchaseReturn: { type: Number, ref: 'PurchaseReturn' },
 });
 base(purchaseInvoiceSchema);

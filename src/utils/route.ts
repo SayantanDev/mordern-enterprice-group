@@ -3,6 +3,7 @@ import { connectDB } from '@/config/db';
 import { authenticate, requireAdmin, requirePermission } from '@/middleware/auth';
 import type { UserDocument } from '@/models/parties';
 import { errorResponse, parseBody, parseQuery } from '@/utils/http';
+import { runWithIdempotency } from '@/utils/idempotency';
 
 export interface ApiContext<P extends Record<string, string> = Record<string, string>> {
   req: NextRequest;
@@ -54,9 +55,19 @@ export function withApi<P extends Record<string, string> = Record<string, string
       const query = parseQuery(req);
       const body = await parseBody(req);
 
-      const result = await handler({ req, user, params, query, body });
-      if (result instanceof NextResponse) return result;
-      return NextResponse.json(result, { status });
+      return await runWithIdempotency(req, user?._id, async () => {
+        const result = await handler({ req, user, params, query, body });
+        if (result instanceof NextResponse) {
+          let parsedBody: unknown = null;
+          try {
+            parsedBody = await result.clone().json();
+          } catch {
+            parsedBody = null;
+          }
+          return { status: result.status, body: parsedBody };
+        }
+        return { status, body: result };
+      });
     } catch (err) {
       return errorResponse(err);
     }

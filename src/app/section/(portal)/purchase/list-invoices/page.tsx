@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import BrandLogo from "@/components/BrandLogo";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
-import { getClientAuthHeaders } from "@/utils/clientAuth";
+import {
+  createIdempotencyKey,
+  getClientAuthHeaders,
+} from "@/utils/clientAuth";
 
 interface ApiPurchaseInvoice {
   _id: number | string;
@@ -58,6 +61,7 @@ export default function ListPurchaseInvoicesPage() {
   const [payRemarks, setPayRemarks] = useState("");
   const [payDate, setPayDate] = useState("");
   const [paySaving, setPaySaving] = useState(false);
+  const payIdemKeyRef = useRef<string>("");
 
   function showToast(msg: string) {
     setToast(msg);
@@ -172,6 +176,7 @@ export default function ListPurchaseInvoicesPage() {
     setPayMode("CASH");
     setPayTxnNo("");
     setPayRemarks("");
+    payIdemKeyRef.current = createIdempotencyKey();
     setPayTarget({
       id,
       invoiceNo: inv.invoiceNo || "-",
@@ -195,6 +200,7 @@ export default function ListPurchaseInvoicesPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-idempotency-key": payIdemKeyRef.current || createIdempotencyKey(),
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({

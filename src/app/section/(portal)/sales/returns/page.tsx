@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { getClientAuthHeaders } from "@/utils/clientAuth";
+import {
+  createIdempotencyKey,
+  getClientAuthHeaders,
+} from "@/utils/clientAuth";
 
 interface ApiSalesInvoice {
   _id: number | string;
@@ -225,6 +228,7 @@ export default function SalesReturnsPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-idempotency-key": createIdempotencyKey(),
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({

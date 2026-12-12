@@ -2,7 +2,10 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { getClientAuthHeaders } from "@/utils/clientAuth";
+import {
+  createIdempotencyKey,
+  getClientAuthHeaders,
+} from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -256,7 +259,10 @@ export default function ListSalesQuotationPage() {
         `/api/sales-quotations/${convertTarget.id}/convert`,
         {
           method: "POST",
-          headers: getClientAuthHeaders(),
+          headers: {
+            "x-idempotency-key": createIdempotencyKey(),
+            ...getClientAuthHeaders(),
+          },
         }
       );
       const json = (await res.json().catch(() => ({}))) as { error?: string };

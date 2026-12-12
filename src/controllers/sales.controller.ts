@@ -166,13 +166,16 @@ export const invoices = {
 };
 
 // ================= Payments in =================
-export const payments = crud(M.SalesPayment, {
+const basePayments = crud(M.SalesPayment, {
   search: ['invoiceNo', 'customerName', 'txnNo', 'receivedByName'],
   filters: ['invoice', 'customer', 'mode', 'receivedBy', 'isManual'],
   dateField: 'paymentDate',
   sort: { paymentDate: -1, _id: -1 },
   populate: { path: 'invoice', select: 'invoiceNo payableAmount dueAmount' },
   prepare: async (body, ctx, existing) => {
+    const reserved = Number(body._reservedDue) || 0;
+    delete body._reservedDue;
+
     const isManual = Boolean(body.isManual ?? existing?.isManual);
     const amount = Number(body.amount ?? existing?.amount);
     if (!(amount > 0)) throw bad('amount must be > 0');
@@ -202,7 +205,9 @@ export const payments = crud(M.SalesPayment, {
     if (!inv) throw bad('invoice is required and must exist');
     if (inv.isCancel) throw bad('Invoice is cancelled');
     const disc = Number(body.discountApplied ?? existing?.discountApplied ?? 0);
-    const allowed = round2(inv.dueAmount + (existing ? existing.amount + (existing.discountApplied || 0) : 0));
+    const allowed = round2(
+      inv.dueAmount + reserved + (existing ? existing.amount + (existing.discountApplied || 0) : 0)
+    );
     if (amount + disc > allowed + 0.001) throw bad(`Amount exceeds due (${allowed})`);
     Object.assign(body, {
       invoice: inv._id,
@@ -221,13 +226,74 @@ export const payments = crud(M.SalesPayment, {
     }
     return body;
   },
-  afterSave: async (doc, _ctx, before) => {
-    if (doc.invoice) await sync(await M.SalesInvoice.findById(doc.invoice));
+  afterSave: async (doc, ctx, before) => {
+    if (doc.invoice) {
+      await sync(await M.SalesInvoice.findById(doc.invoice));
+      publishRealtime({
+        collection: 'sales_invoices',
+        id: doc.invoice,
+        action: 'update',
+        actorId: ctx.user?._id,
+        actorName: ctx.user?.fullName || ctx.user?.username,
+      });
+    }
     if (before && before.invoice && before.invoice !== doc.invoice) {
       await sync(await M.SalesInvoice.findById(before.invoice));
+      publishRealtime({
+        collection: 'sales_invoices',
+        id: before.invoice as number,
+        action: 'update',
+        actorId: ctx.user?._id,
+        actorName: ctx.user?.fullName || ctx.user?.username,
+      });
     }
   },
 });
+
+export const payments = {
+  ...basePayments,
+  create: async (ctx: ApiContext) => {
+    const isManual = Boolean(ctx.body?.isManual);
+    const invId = Number(ctx.body?.invoice);
+    const amount = Number(ctx.body?.amount);
+    const disc = Number(ctx.body?.discountApplied ?? 0);
+    if (isManual || !invId) {
+      return basePayments.create(ctx);
+    }
+    if (!(amount > 0)) throw bad('amount must be > 0');
+
+    const reserve = round2(amount + disc);
+    const claimed = await M.SalesInvoice.findOneAndUpdate(
+      {
+        _id: invId,
+        isCancel: { $ne: true },
+        isDeleted: { $ne: true },
+        dueAmount: { $gte: round2(reserve - 0.001) },
+      },
+      { $inc: { dueAmount: -reserve } },
+      { new: true }
+    );
+
+    if (!claimed) {
+      const check = await M.SalesInvoice.findById(invId).lean();
+      if (!check) throw bad('invoice is required and must exist');
+      if (check.isCancel) throw bad('Invoice is cancelled');
+      throw conflict(
+        `Invoice due (${check.dueAmount}) changed or was already paid by another user. Refresh and try again.`
+      );
+    }
+
+    try {
+      return await basePayments.create({
+        ...ctx,
+        body: { ...ctx.body, _reservedDue: reserve },
+      });
+    } catch (err) {
+      await M.SalesInvoice.updateOne({ _id: invId }, { $inc: { dueAmount: reserve } });
+      throw err;
+    }
+  },
+};
 
 // ================= Sales returns =================
 // POST { invoice, items: [{ line: <invoice line _id>, returnQuantity }], remarks }
@@ -248,61 +314,84 @@ export const returns = {
   load: baseReturns.load,
   create: async (ctx: ApiContext) => {
     const { invoice: invId, items = [], remarks } = ctx.body || {};
-    const inv = await M.SalesInvoice.findById(Number(invId));
-    if (!inv) throw bad('invoice is required');
-    if (inv.isCancel) throw bad('Invoice is cancelled');
+    const numInvId = Number(invId);
+    if (!numInvId) throw bad('invoice is required');
     if (!Array.isArray(items) || !items.length) throw bad('items are required');
-    const out = (items as { line: string; returnQuantity: number }[]).map((r) => {
-      const line = inv.items.id(r.line);
-      if (!line) throw bad(`Line ${r.line} not on invoice`);
-      const q = Number(r.returnQuantity) || 0;
-      if (q <= 0 || q > line.quantity - (line.returnedQuantity || 0)) {
-        throw bad(`Invalid return quantity for ${line.itemName}`);
-      }
-      line.returnedQuantity = (line.returnedQuantity || 0) + q;
-      const amount = round2(((line.area || 0) > 0 ? line.area! : 1) * q * line.unitPrice);
-      return {
-        line: line._id,
-        item: line.item,
-        itemName: line.itemName,
-        cuttingSize: line.cuttingSize,
-        area: line.area,
-        unitPrice: line.unitPrice,
-        returnQuantity: q,
-        amount,
-      };
-    });
-    const totalAmount = round2(out.reduce((s, r) => s + r.amount, 0));
-    const ret = await new M.SalesReturn({
-      invoice: inv._id,
-      invoiceNo: inv.invoiceNo,
-      customer: inv.customer,
-      customerName: inv.customerName,
-      items: out,
-      totalAmount,
-      remarks,
-      addedBy: ctx.user!._id,
-    }).save();
-    inv.payableAmount = round2(inv.payableAmount - totalAmount);
-    inv.isReturn = true;
-    inv.salesReturn = ret._id;
-    await inv.save();
-    await sync(inv);
-    publishRealtime({
-      collection: 'sales_returns',
-      id: ret._id,
-      action: 'create',
-      actorId: ctx.user?._id,
-      actorName: ctx.user?.fullName || ctx.user?.username,
-    });
-    publishRealtime({
-      collection: 'sales_invoices',
-      id: inv._id,
-      action: 'update',
-      actorId: ctx.user?._id,
-      actorName: ctx.user?.fullName || ctx.user?.username,
-    });
-    return NextResponse.json(ret, { status: 201 });
+
+    const existing = await M.SalesInvoice.findById(numInvId).lean();
+    if (!existing) throw bad('invoice is required');
+    if (existing.isCancel) throw bad('Invoice is cancelled');
+
+    const inv = await M.SalesInvoice.findOneAndUpdate(
+      {
+        _id: numInvId,
+        isCancel: { $ne: true },
+        isDeleted: { $ne: true },
+        isReturning: { $ne: true },
+      },
+      { $set: { isReturning: true } },
+      { new: true }
+    );
+    if (!inv) {
+      throw conflict('A return for this invoice is currently being processed by another user.');
+    }
+
+    try {
+      const out = (items as { line: string; returnQuantity: number }[]).map((r) => {
+        const line = inv.items.id(r.line);
+        if (!line) throw bad(`Line ${r.line} not on invoice`);
+        const q = Number(r.returnQuantity) || 0;
+        if (q <= 0 || q > line.quantity - (line.returnedQuantity || 0)) {
+          throw bad(`Invalid return quantity for ${line.itemName}`);
+        }
+        line.returnedQuantity = (line.returnedQuantity || 0) + q;
+        const amount = round2(((line.area || 0) > 0 ? line.area! : 1) * q * line.unitPrice);
+        return {
+          line: line._id,
+          item: line.item,
+          itemName: line.itemName,
+          cuttingSize: line.cuttingSize,
+          area: line.area,
+          unitPrice: line.unitPrice,
+          returnQuantity: q,
+          amount,
+        };
+      });
+      const totalAmount = round2(out.reduce((s, r) => s + r.amount, 0));
+      const ret = await new M.SalesReturn({
+        invoice: inv._id,
+        invoiceNo: inv.invoiceNo,
+        customer: inv.customer,
+        customerName: inv.customerName,
+        items: out,
+        totalAmount,
+        remarks,
+        addedBy: ctx.user!._id,
+      }).save();
+      inv.payableAmount = round2(inv.payableAmount - totalAmount);
+      inv.isReturn = true;
+      inv.salesReturn = ret._id;
+      inv.isReturning = false;
+      await inv.save();
+      await sync(inv);
+      publishRealtime({
+        collection: 'sales_returns',
+        id: ret._id,
+        action: 'create',
+        actorId: ctx.user?._id,
+        actorName: ctx.user?.fullName || ctx.user?.username,
+      });
+      publishRealtime({
+        collection: 'sales_invoices',
+        id: inv._id,
+        action: 'update',
+        actorId: ctx.user?._id,
+        actorName: ctx.user?.fullName || ctx.user?.username,
+      });
+      return NextResponse.json(ret, { status: 201 });
+    } finally {
+      await M.SalesInvoice.updateOne({ _id: numInvId }, { $unset: { isReturning: 1 } });
+    }
   },
 };
 
