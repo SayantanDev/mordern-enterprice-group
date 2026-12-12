@@ -6,6 +6,7 @@ import SearchableSelect from "@/components/SearchableSelect";
 import { useAuth } from "@/components/AuthContext";
 import { formatRealtimeNotice, useLiveRefresh } from "@/components/RealtimeProvider";
 import NumberInput from "@/components/NumberInput";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 interface CatalogItem {
   _id: number;
@@ -13,6 +14,8 @@ interface CatalogItem {
   salesPrice?: number;
   salePrice?: number;
   wholesalePrice?: number;
+  openingStock?: number;
+  availableQuantity?: number;
 }
 
 interface EditableLine {
@@ -128,7 +131,7 @@ export default function UpdateSalesInvoiceModal({
         const headers = getClientAuthHeaders();
         const [invRes, itemsRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
-          fetch("/api/items?limit=all&fields=name,salesPrice,wholesalePrice", { headers }),
+          fetch("/api/items?limit=all&withStock=1&fields=name,salesPrice,wholesalePrice,openingStock", { headers }),
         ]);
 
         const invJson = await invRes.json();
@@ -408,16 +411,13 @@ export default function UpdateSalesInvoiceModal({
                       Delivery Date &amp; Time
                     </label>
                     <div className="col-span-8 grid grid-cols-2 gap-3">
-                      <input
-                        type={deliveryDate ? "date" : "text"}
+                      <PremiumDatePicker
                         value={deliveryDate}
-                        onFocus={(e) => (e.target.type = "date")}
-                        onBlur={(e) => {
-                          if (!e.target.value) e.target.type = "text";
-                        }}
-                        onChange={(e) => setDeliveryDate(e.target.value)}
+                        onChange={setDeliveryDate}
                         placeholder="DELIVERY DATE"
-                        className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                        ariaLabel="Delivery Date"
+                        headerLabel="Delivery Date"
+                        className="w-full"
                       />
                       <input
                         type={deliveryTime ? "time" : "text"}
@@ -488,7 +488,14 @@ export default function UpdateSalesInvoiceModal({
                   </thead>
 
                   <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
-                    {lines.map((line, idx) => (
+                    {lines.map((line, idx) => {
+                      const matchedItem = catalogItems.find((c) => c.name === line.itemName);
+                      const availableStock = matchedItem
+                        ? (matchedItem.availableQuantity ?? matchedItem.openingStock ?? 0)
+                        : null;
+                      const isOutOfStock =
+                        availableStock !== null && line.quantity > 0 && line.quantity > availableStock;
+                      return (
                       <tr key={idx}>
                         {/* ITEM NAME */}
                         <td className="border-r border-slate-200 p-1.5">
@@ -577,8 +584,19 @@ export default function UpdateSalesInvoiceModal({
                             onValueChange={(val) =>
                               updateLine(idx, { quantity: val })
                             }
-                            className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
+                            className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
+                              line.quantity <= 0 || isOutOfStock ? "bg-[#f8d7da]" : "bg-white"
+                            }`}
                           />
+                          {line.quantity <= 0 ? (
+                            <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                              REQUIRED
+                            </div>
+                          ) : isOutOfStock ? (
+                            <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+                              OUT OF STOCK ({availableStock})
+                            </div>
+                          ) : null}
                         </td>
 
                         {/* UNIT PRICE */}
@@ -633,7 +651,8 @@ export default function UpdateSalesInvoiceModal({
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
 
                     {/* Totals Summary Rows */}
                     <tr>

@@ -1,6 +1,7 @@
 "use client";
+import { downloadBillPdf } from "@/utils/downloadBillPdf";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import BrandLogo from "./BrandLogo";
 import ConfirmDialog from "./ConfirmDialog";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
@@ -40,11 +41,13 @@ interface CompanyInfo {
   mobile?: string;
   phone?: string;
   email?: string;
+  gstin?: string;
 }
 
 interface SalesInvoiceBillModalProps {
   invoiceId: string | null;
   initialStaffMode?: boolean;
+  autoDownload?: boolean;
   onClose: () => void;
   onCancelled: () => void;
   onToast: (msg: string) => void;
@@ -101,6 +104,7 @@ function formatBillDate(iso?: string): string {
 export default function SalesInvoiceBillModal({
   invoiceId,
   initialStaffMode = false,
+  autoDownload = false,
   onClose,
   onCancelled,
   onToast,
@@ -117,6 +121,8 @@ export default function SalesInvoiceBillModal({
     email: "MODERNENTERPRISESLG@GMAIL.COM",
   });
   const [staffMode, setStaffMode] = useState(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!invoiceId) return;
@@ -135,11 +141,26 @@ export default function SalesInvoiceBillModal({
   }, [invoiceId, onClose]);
 
   useEffect(() => {
+    if (!autoDownload || !invoiceId || loading || !invoice) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      await downloadBillPdf("invoice-print-area", invoice.invoiceNo || "sales-invoice");
+      if (!cancelled) onCloseRef.current();
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [autoDownload, invoiceId, loading, invoice]);
+
+  useEffect(() => {
     if (!invoiceId) return;
     let active = true;
 
     async function loadBill() {
       setLoading(true);
+      setInvoice(null);
       setError(null);
       setStaffMode(initialStaffMode);
       try {
@@ -157,12 +178,13 @@ export default function SalesInvoiceBillModal({
 
         if (!active) return;
         setInvoice(invJson);
-        if (compJson && (compJson.name || compJson.address)) {
+        if (compJson && (compJson.name || compJson.address || compJson.gstin)) {
           setCompany((prev) => ({
             name: compJson.name || prev.name,
             address: compJson.address || prev.address,
             phone: compJson.mobile || compJson.phone || prev.phone,
             email: compJson.email || prev.email,
+            gstin: compJson.gstin || prev.gstin,
           }));
         }
       } catch (err) {
@@ -243,7 +265,9 @@ export default function SalesInvoiceBillModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-[1px] sm:p-5"
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-[1px] sm:p-5 ${
+        autoDownload ? "pointer-events-none opacity-0" : ""
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -253,7 +277,7 @@ export default function SalesInvoiceBillModal({
         className="flex max-h-[95vh] w-full max-w-[95vw] flex-col rounded-none bg-white shadow-2xl xl:max-w-[1280px]"
       >
         {/* Top Modal Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-6 py-3.5 print:hidden">
           <h2 id="bill-modal-title" className="text-lg font-bold text-slate-900">
             Sales Invoice
           </h2>
@@ -272,7 +296,7 @@ export default function SalesInvoiceBillModal({
         {/* Scrollable Body */}
         <div className="overflow-y-auto px-6 py-4">
           {/* Action Buttons Bar */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -296,6 +320,18 @@ export default function SalesInvoiceBillModal({
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
                 Print Staff
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || !invoice}
+                onClick={() => downloadBillPdf("invoice-print-area", invoice?.invoiceNo || "sales-invoice")}
+                className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                </svg>
+                Download
               </button>
             </div>
 
@@ -349,6 +385,11 @@ export default function SalesInvoiceBillModal({
                       {company.phone && company.email ? " " : ""}
                       {company.email ? `Email :${company.email}` : ""}
                     </p>
+                    {company.gstin && (
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase">
+                        GSTIN : {company.gstin}
+                      </p>
+                    )}
                   </div>
                 </div>
 

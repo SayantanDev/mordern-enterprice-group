@@ -121,15 +121,26 @@ thead th {
     margin: 0 !important;
     background: #ffffff !important;
     box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 
   #invoice-print-area {
     position: static !important;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     font-size: 10px !important;
+  }
+
+  #invoice-print-area * {
+    visibility: visible !important;
   }
 }

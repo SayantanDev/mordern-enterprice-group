@@ -2,11 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 interface ApiExpense {
   _id: number | string;
   id?: number | string;
   date?: string;
+  expenseDate?: string;
   categoryId?: string;
   category?: string;
   categoryName?: string;
@@ -83,8 +85,8 @@ export default function ListExpensesPage() {
           sort: "-date",
         });
         if (opts?.search) params.set("search", opts.search);
-        if (opts?.dateFrom) params.set("date_from", opts.dateFrom);
-        if (opts?.dateTo) params.set("date_to", opts.dateTo);
+        if (opts?.dateFrom) params.set("from", opts.dateFrom);
+        if (opts?.dateTo) params.set("to", opts.dateTo);
 
         const res = await fetch(`/api/expenses?${params.toString()}`, {
           headers: getClientAuthHeaders(),
@@ -221,19 +223,25 @@ export default function ListExpensesPage() {
           placeholder="SEARCH"
           className="h-11 flex-1 rounded border border-slate-200 bg-white px-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
         />
-        <input
-          type="date"
+        <PremiumDatePicker
           value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
+          onChange={setDateFrom}
           placeholder="DATE FROM"
-          className="h-11 flex-1 rounded border border-slate-200 bg-white px-3 text-[13px] text-slate-600 focus:border-[#2563eb] focus:outline-none"
+          ariaLabel="Date From"
+          headerLabel="Date From"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="flex-1"
         />
-        <input
-          type="date"
+        <PremiumDatePicker
           value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
+          onChange={setDateTo}
           placeholder="DATE TO"
-          className="h-11 flex-1 rounded border border-slate-200 bg-white px-3 text-[13px] text-slate-600 focus:border-[#2563eb] focus:outline-none"
+          ariaLabel="Date To"
+          headerLabel="Date To"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="flex-1"
         />
         <button
           type="submit"
@@ -305,7 +313,9 @@ export default function ListExpensesPage() {
                         </svg>
                       </button>
                     </td>
-                    <td className="border border-slate-200 px-4 py-4">{exp.date || ""}</td>
+                    <td className="border border-slate-200 px-4 py-4">
+                      {exp.date || (exp.expenseDate ? String(exp.expenseDate).slice(0, 10) : "")}
+                    </td>
                     <td className="border border-slate-200 px-4 py-4 uppercase">{category}</td>
                     <td className="border border-slate-200 px-4 py-4">{exp.remarks || ""}</td>
                     <td className="border border-slate-200 px-4 py-4 font-medium">{exp.amount ?? ""}</td>

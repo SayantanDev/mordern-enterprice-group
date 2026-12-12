@@ -10,7 +10,10 @@ import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import UpdateSalesQuotationModal from "@/components/UpdateSalesQuotationModal";
+
+import { downloadBillPdf } from "@/utils/downloadBillPdf";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
+
 
 function PrinterIcon() {
   return (
@@ -115,6 +118,19 @@ export default function ListSalesQuotationPage() {
     string,
     unknown
   > | null>(null);
+  const [autoDownloadQuotation, setAutoDownloadQuotation] = useState(false);
+  const [companyInfo, setCompanyInfo] = useState<{
+    name?: string;
+    address?: string;
+    phone?: string;
+    email?: string;
+    gstin?: string;
+  }>({
+    name: "MODERN ENTERPRISE",
+    address: "OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01",
+    phone: "8436692777",
+    email: "MODERNENTERPRISESLG@GMAIL.COM",
+  });
   const [editQuotationId, setEditQuotationId] = useState<string | null>(null);
   const [convertTarget, setConvertTarget] = useState<{
     id: string;
@@ -131,6 +147,19 @@ export default function ListSalesQuotationPage() {
     fetch("/api/referred-by?limit=1000", { headers: getClientAuthHeaders() })
       .then((r) => (r.ok ? r.json() : { data: [] }))
       .then((json) => setReferrers(Array.isArray(json.data) ? json.data : []))
+      .catch(() => {});
+    fetch("/api/company", { headers: getClientAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => {
+        if (!c) return;
+        setCompanyInfo((prev) => ({
+          name: c.name || prev.name,
+          address: c.address || prev.address,
+          phone: c.phone || c.mobile || prev.phone,
+          email: c.email || prev.email,
+          gstin: c.gstin || prev.gstin,
+        }));
+      })
       .catch(() => {});
   }, []);
 
@@ -233,6 +262,7 @@ export default function ListSalesQuotationPage() {
   }, [searchQuery, referredByFilter]);
 
   async function openQuotationModal(id: string) {
+    setViewQuotation(null);
     try {
       const res = await fetch(`/api/sales-quotations/${id}`, {
         headers: getClientAuthHeaders(),
@@ -241,11 +271,32 @@ export default function ListSalesQuotationPage() {
       if (!res.ok) throw new Error(json.error || "Failed to load quotation");
       setViewQuotation(json);
     } catch (err) {
+      setAutoDownloadQuotation(false);
       showToast(
         err instanceof Error ? err.message : "Failed to load quotation",
       );
     }
   }
+
+  useEffect(() => {
+    if (!autoDownloadQuotation || !viewQuotation) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      await downloadBillPdf(
+        "invoice-print-area",
+        String(viewQuotation.quotationNo || "quotation"),
+      );
+      if (!cancelled) {
+        setViewQuotation(null);
+        setAutoDownloadQuotation(false);
+      }
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [autoDownloadQuotation, viewQuotation]);
 
   function handleConvert(id: string, quotNo?: string) {
     setConvertTarget({ id, quotNo });
@@ -437,9 +488,8 @@ export default function ListSalesQuotationPage() {
                   <tr key={rowId} className="hover:bg-slate-50/70">
                     <td className="border-r border-slate-200 px-3 py-3 text-center">
                       {!isInvoiced ? (
-                        <button
-                          type="button"
-                          onClick={() => setEditQuotationId(rowId)}
+                        <Link
+                          href={`/section/sales/quotations/new?edit=${encodeURIComponent(rowId)}`}
                           title={`Edit ${quotNo}`}
                           aria-label={`Edit ${quotNo}`}
                           className="inline-flex cursor-pointer items-center justify-center text-[#54b800] hover:opacity-80"
@@ -457,7 +507,7 @@ export default function ListSalesQuotationPage() {
                               d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
                             />
                           </svg>
-                        </button>
+                        </Link>
                       ) : (
                         <span
                           title="Converted to Sales Invoice (locked)"
@@ -567,6 +617,7 @@ export default function ListSalesQuotationPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
+                              setAutoDownloadQuotation(false);
                               openQuotationModal(rowId);
                             }}
                             className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase text-slate-700 hover:bg-slate-50"
@@ -577,6 +628,7 @@ export default function ListSalesQuotationPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
+                              setAutoDownloadQuotation(true);
                               openQuotationModal(rowId);
                             }}
                             className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase text-slate-700 hover:bg-slate-50"
@@ -677,8 +729,13 @@ export default function ListSalesQuotationPage() {
       {/* Quotation Print Modal */}
       {viewQuotation && (
         <div
-          onClick={() => setViewQuotation(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          onClick={() => {
+            setViewQuotation(null);
+            setAutoDownloadQuotation(false);
+          }}
+          className={`fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px] ${
+            autoDownloadQuotation ? "pointer-events-none opacity-0" : ""
+          }`}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -716,14 +773,17 @@ export default function ListSalesQuotationPage() {
                   >
                     <PrinterIcon /> Print Staff
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => downloadBillPdf("invoice-print-area", String(viewQuotation.quotationNo || "quotation"))}
+                    className="inline-flex items-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                    </svg>
+                    Download
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setViewQuotation(null)}
-                  className="inline-flex items-center gap-1.5 rounded bg-[#dc2626] px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
-                >
-                  × Close
-                </button>
               </div>
 
               {/* ===== Printable Quotation Sheet ===== */}
@@ -734,14 +794,20 @@ export default function ListSalesQuotationPage() {
                     <BrandLogo size="md" />
                     <div className="flex-1 text-center">
                       <h3 className="text-lg font-bold uppercase tracking-wide">
-                        MODERN ENTERPRISE
+                        {companyInfo.name}
                       </h3>
+                      {companyInfo.address && (
+                        <p className="text-[11px] uppercase">{companyInfo.address}</p>
+                      )}
                       <p className="text-[11px]">
-                        OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
+                        {companyInfo.phone ? `Phone No : ${companyInfo.phone}` : ""}{" "}
+                        {companyInfo.email ? `Email : ${companyInfo.email}` : ""}
                       </p>
-                      <p className="text-[11px]">
-                        Phone No : 8436692777 &nbsp; Email : MODERNENTERPRISESLG@GMAIL.COM
-                      </p>
+                      {companyInfo.gstin && (
+                        <p className="text-[11px] font-semibold uppercase">
+                          GSTIN : {companyInfo.gstin}
+                        </p>
+                      )}
                     </div>
                   </div>
 
