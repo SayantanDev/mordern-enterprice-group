@@ -16,6 +16,7 @@ interface SearchableSelectProps {
   placeholder?: string;
   searchPlaceholder?: string;
   disabled?: boolean;
+  invalid?: boolean;
   className?: string;
   emptyText?: string;
 }
@@ -27,6 +28,7 @@ export default function SearchableSelect({
   placeholder = "SELECT",
   searchPlaceholder = "Search...",
   disabled = false,
+  invalid = false,
   className = "",
   emptyText = "No matching results",
 }: SearchableSelectProps) {
@@ -143,11 +145,16 @@ export default function SearchableSelect({
         ref={triggerRef}
         type="button"
         disabled={disabled}
+        data-invalid={invalid || undefined}
         onClick={() => {
           if (!disabled) setOpen((prev) => !prev);
         }}
-        className={`flex h-9 w-full items-center justify-between gap-2 rounded border border-slate-200 bg-white px-3 text-left text-[12px] transition-colors focus:border-[#6d3bd6] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 ${
-          selectedOption || value ? "text-slate-800" : "text-slate-400"
+        className={`flex h-9 w-full items-center justify-between gap-2 rounded border px-3 text-left text-[12px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 ${
+          invalid
+            ? "border-rose-400 bg-rose-50/40 ring-2 ring-rose-500/15 focus:border-rose-500"
+            : "border-slate-200 bg-white focus:border-amber-500 focus:ring-2 focus:ring-amber-500/15"
+        } ${
+          selectedOption || value ? "text-slate-800" : invalid ? "text-rose-400" : "text-slate-400"
         } ${className}`}
       >
         <span className="truncate">{displayLabel}</span>

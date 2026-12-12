@@ -2,6 +2,14 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import {
+  FieldError,
+  SuccessAlert,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 export interface MasterFieldDef {
   key: string;
@@ -64,7 +72,17 @@ export default function MasterCrudSplitPage({
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   const fetchRows = useCallback(async () => {
     const reqId = ++reqIdRef.current;
@@ -113,6 +131,7 @@ export default function MasterCrudSplitPage({
   function resetForm() {
     setEditingId(null);
     setForm(buildInitialForm());
+    setFieldErrors({});
   }
 
   function startEdit(row: Record<string, unknown>) {
@@ -128,22 +147,42 @@ export default function MasterCrudSplitPage({
     });
     setForm(next);
     setError(null);
+    setFieldErrors({});
   }
+
+  const validationIssues: ValidationIssue[] = [];
+  fields.forEach((f) => {
+    if (fieldErrors[f.key]) {
+      validationIssues.push({
+        field: f.key,
+        label: f.label,
+        message: fieldErrors[f.key],
+      });
+    }
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setError(null);
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
     for (const f of fields) {
       if (f.required && f.type !== "boolean") {
         const val = String(form[f.key] ?? "").trim();
         if (!val) {
-          setError(`${f.label} is required.`);
-          return;
+          errors[f.key] = `${f.label} is required`;
+          firstField ||= f.key;
         }
       }
     }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
+      return;
+    }
+    setFieldErrors({});
 
     setSubmitting(true);
-    setError(null);
     try {
       const payload: Record<string, unknown> = {};
       fields.forEach((f) => {
@@ -214,17 +253,21 @@ export default function MasterCrudSplitPage({
         {title}
       </h1>
 
-      {toast && (
-        <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-700">
-          {toast}
-        </div>
-      )}
+      <SuccessAlert
+        className="mb-4"
+        message={toast}
+        onDismiss={() => setToast(null)}
+      />
 
-      {error && (
-        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-700">
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-4"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Add / Edit Form */}
@@ -244,7 +287,7 @@ export default function MasterCrudSplitPage({
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {fields.map((f) => (
               <div key={f.key} className="grid grid-cols-12 items-start gap-3">
                 <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
@@ -254,17 +297,22 @@ export default function MasterCrudSplitPage({
                 <div className="col-span-8">
                   {f.type === "textarea" ? (
                     <textarea
+                      data-validation-field={f.key}
                       rows={3}
                       value={String(form[f.key] ?? "")}
                       onChange={(e) => {
                         if (error) setError(null);
+                        clearFieldError(f.key);
                         setForm((prev) => ({ ...prev, [f.key]: e.target.value }));
                       }}
                       placeholder={f.placeholder}
-                      className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                      className={`w-full rounded border px-3 py-2 text-[12px] ${fieldControlClass(
+                        Boolean(fieldErrors[f.key])
+                      )}`}
                     />
                   ) : f.type === "boolean" ? (
                     <select
+                      data-validation-field={f.key}
                       value={form[f.key] ? "YES" : "NO"}
                       onChange={(e) =>
                         setForm((prev) => ({
@@ -272,23 +320,28 @@ export default function MasterCrudSplitPage({
                           [f.key]: e.target.value === "YES",
                         }))
                       }
-                      className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                      className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(false)}`}
                     >
                       <option value="YES">YES</option>
                       <option value="NO">NO</option>
                     </select>
                   ) : (
                     <input
+                      data-validation-field={f.key}
                       type="text"
                       value={String(form[f.key] ?? "")}
                       onChange={(e) => {
                         if (error) setError(null);
+                        clearFieldError(f.key);
                         setForm((prev) => ({ ...prev, [f.key]: e.target.value }));
                       }}
                       placeholder={f.placeholder}
-                      className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                      className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                        Boolean(fieldErrors[f.key])
+                      )}`}
                     />
                   )}
+                  <FieldError message={fieldErrors[f.key]} />
                 </div>
               </div>
             ))}
@@ -297,7 +350,7 @@ export default function MasterCrudSplitPage({
               <button
                 type="submit"
                 disabled={submitting}
-                className="h-9 min-w-[130px] rounded bg-[#5b4ce6] px-6 text-[12.5px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
+                className="btn-add h-9 min-w-[130px] px-6"
               >
                 {submitting ? "Saving..." : editingId ? "Update" : "Submit"}
               </button>

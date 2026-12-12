@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import SearchInput from "@/components/SearchInput";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
@@ -209,21 +210,9 @@ export default function ListSuppliersPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+        className="mb-5 flex justify-start"
       >
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="SEARCH"
-          className="input-premium w-full max-w-sm"
-        />
-        <button type="submit" className="btn-search">
-          <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-          Search
-        </button>
+        <SearchInput value={searchQuery} onChange={setSearchQuery} />
       </form>
 
       {error && (

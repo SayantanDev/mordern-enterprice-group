@@ -6,6 +6,14 @@ import MoneyReceiptPrintModal, {
 } from "@/components/MoneyReceiptPrintModal";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 interface CustomerOption {
   _id: number;
@@ -68,6 +76,17 @@ export default function MoneyReceiptPage() {
   const [mode, setMode] = useState("");
   const [remarks, setRemarks] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   function showToast(msg: string) {
     setToast(msg);
@@ -141,6 +160,8 @@ export default function MoneyReceiptPage() {
     setPayAmount("");
     setMode("");
     setRemarks("");
+    setFormError(null);
+    setFieldErrors({});
     const now = new Date();
     setReceiptDate(
       `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
@@ -161,22 +182,64 @@ export default function MoneyReceiptPage() {
     setPayAmount(String(row.amount ?? ""));
     setMode(row.mode || "CASH");
     setRemarks(row.remarks || "");
+    setFormError(null);
+    setFieldErrors({});
+  }
+
+  function validateForm() {
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
+
+    if (!customerId) {
+      errors.customer = "Please select a Customer";
+      firstField ||= "customer";
+    }
+    if (!(Number(payAmount) > 0)) {
+      errors.payAmount = "Enter an amount greater than 0";
+      firstField ||= "payAmount";
+    }
+    if (!mode) {
+      errors.mode = "Please select a Payment Mode";
+      firstField ||= "mode";
+    }
+
+    return { errors, firstField };
+  }
+
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.customer) {
+    validationIssues.push({
+      field: "customer",
+      label: "Customer",
+      message: fieldErrors.customer,
+    });
+  }
+  if (fieldErrors.payAmount) {
+    validationIssues.push({
+      field: "payAmount",
+      label: "Pay Amount",
+      message: fieldErrors.payAmount,
+    });
+  }
+  if (fieldErrors.mode) {
+    validationIssues.push({
+      field: "mode",
+      label: "Payment Mode",
+      message: fieldErrors.mode,
+    });
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!customerId) {
-      showToast("Please select a customer");
+    setFormError(null);
+
+    const { errors, firstField } = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
       return;
     }
-    if (!(Number(payAmount) > 0)) {
-      showToast("Please enter a valid Pay Amount");
-      return;
-    }
-    if (!mode) {
-      showToast("Please select a Payment Mode");
-      return;
-    }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -211,7 +274,7 @@ export default function MoneyReceiptPage() {
       resetForm();
       fetchReceipts(searchQuery.trim() || undefined);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Failed to save money receipt");
+      setFormError(err instanceof Error ? err.message : "Failed to save money receipt");
     } finally {
       setSubmitting(false);
     }
@@ -258,22 +321,37 @@ export default function MoneyReceiptPage() {
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <ValidationAlert
+            className="mb-4"
+            message={formError}
+            issues={validationIssues}
+            onDismiss={() => {
+              setFormError(null);
+              setFieldErrors({});
+            }}
+          />
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div className="grid grid-cols-12 items-start gap-3">
+              <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
                 Customer <span className="text-red-500">*</span>
               </label>
-              <div className="col-span-8">
+              <div data-validation-field="customer" className="col-span-8">
                 <SearchableSelect
                   value={customerId}
-                  onChange={setCustomerId}
+                  onChange={(val) => {
+                    setCustomerId(val);
+                    clearFieldError("customer");
+                  }}
                   options={customers.map((c) => ({
                     value: String(c._id),
                     label: `${c.name}${c.mobile ? ` (${c.mobile})` : ""}`,
                   }))}
                   placeholder="SELECT CUSTOMER"
                   searchPlaceholder="Search customer..."
+                  invalid={Boolean(fieldErrors.customer)}
                 />
+                <FieldError message={fieldErrors.customer} />
               </div>
             </div>
 
@@ -281,44 +359,66 @@ export default function MoneyReceiptPage() {
               <label className="col-span-4 text-[12px] font-medium text-slate-700">
                 Date
               </label>
-              <input
-                type="date"
-                value={receiptDate}
-                onChange={(e) => setReceiptDate(e.target.value)}
-                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-              />
+              <div className="col-span-8">
+                <PremiumDatePicker
+                  value={receiptDate}
+                  onChange={setReceiptDate}
+                  placeholder="RECEIPT DATE"
+                  ariaLabel="Receipt Date"
+                  headerLabel="Receipt Date"
+                  className="w-full"
+                />
+              </div>
             </div>
 
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+            <div className="grid grid-cols-12 items-start gap-3">
+              <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
                 Pay Amount <span className="text-red-500">*</span>
               </label>
-              <input
-                type="number"
-                step="any"
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                placeholder="PAY AMOUNT"
-                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
-              />
+              <div className="col-span-8">
+                <input
+                  data-validation-field="payAmount"
+                  type="number"
+                  step="any"
+                  value={payAmount}
+                  onChange={(e) => {
+                    setPayAmount(e.target.value);
+                    clearFieldError("payAmount");
+                  }}
+                  placeholder="PAY AMOUNT"
+                  className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                    Boolean(fieldErrors.payAmount)
+                  )}`}
+                />
+                <FieldError message={fieldErrors.payAmount} />
+              </div>
             </div>
 
-            <div className="grid grid-cols-12 items-center gap-3">
-              <label className="col-span-4 text-[12px] font-medium text-slate-700">
+            <div className="grid grid-cols-12 items-start gap-3">
+              <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
                 Payment Mode <span className="text-red-500">*</span>
               </label>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value)}
-                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-              >
-                <option value="">SELECT PAYMENT MODE</option>
-                {PAYMENT_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
+              <div className="col-span-8">
+                <select
+                  data-validation-field="mode"
+                  value={mode}
+                  onChange={(e) => {
+                    setMode(e.target.value);
+                    clearFieldError("mode");
+                  }}
+                  className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                    Boolean(fieldErrors.mode)
+                  )}`}
+                >
+                  <option value="">SELECT PAYMENT MODE</option>
+                  {PAYMENT_MODES.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <FieldError message={fieldErrors.mode} />
+              </div>
             </div>
 
             <div className="grid grid-cols-12 items-start gap-3">
@@ -330,7 +430,7 @@ export default function MoneyReceiptPage() {
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder="REMARKS"
-                className="col-span-8 rounded border border-slate-200 bg-white p-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+                className={`col-span-8 rounded border p-3 text-[12px] ${fieldControlClass(false)}`}
               />
             </div>
 
@@ -338,7 +438,7 @@ export default function MoneyReceiptPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="rounded bg-[#6d3bd6] px-6 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
+                className="btn-add h-9 px-6"
               >
                 {submitting ? "Submitting..." : editingId ? "Update" : "Submit"}
               </button>

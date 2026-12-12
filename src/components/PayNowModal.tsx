@@ -6,6 +6,14 @@ import {
   getClientAuthHeaders,
 } from "@/utils/clientAuth";
 import NumberInput from "./NumberInput";
+import PremiumDatePicker from "./PremiumDatePicker";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "./FormValidation";
 
 const PAYMENT_MODE_OPTIONS = [
   "CASH",
@@ -59,7 +67,17 @@ export default function PayNowModal({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const idemKeyRef = useRef<string>("");
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (!target) return;
@@ -73,6 +91,7 @@ export default function PayNowModal({
     setDiscountAmount(target.discountApplied || 0);
     setRemarks(target.remarks || "");
     setError(null);
+    setFieldErrors({});
   }, [target]);
 
   useEffect(() => {
@@ -95,17 +114,56 @@ export default function PayNowModal({
 
   const isEdit = Boolean(target.paymentId);
 
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.payAmount) {
+    validationIssues.push({
+      field: "payAmount",
+      label: "Pay Amount",
+      message: fieldErrors.payAmount,
+    });
+  }
+  if (fieldErrors.mode) {
+    validationIssues.push({
+      field: "mode",
+      label: "Payment Mode",
+      message: fieldErrors.mode,
+    });
+  }
+  if (fieldErrors.discountAmount) {
+    validationIssues.push({
+      field: "discountAmount",
+      label: "Discount Amount",
+      message: fieldErrors.discountAmount,
+    });
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!target) return;
+    setError(null);
 
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
     if (!(Number(payAmount) > 0)) {
-      setError("Pay Amount must be greater than 0.");
+      errors.payAmount = "Pay Amount must be greater than 0";
+      firstField ||= "payAmount";
+    }
+    if (!mode) {
+      errors.mode = "Please select a Payment Mode";
+      firstField ||= "mode";
+    }
+    if (applyDiscount === "YES" && Number(discountAmount) < 0) {
+      errors.discountAmount = "Discount Amount cannot be negative";
+      firstField ||= "discountAmount";
+    }
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
       return;
     }
+    setFieldErrors({});
 
     setSubmitting(true);
-    setError(null);
     try {
       const payload: Record<string, unknown> = {
         amount: Number(payAmount),
@@ -192,7 +250,7 @@ export default function PayNowModal({
     </div>
 
     {/* Form Body */}
-    <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
+    <form onSubmit={handleSubmit} noValidate className="overflow-y-auto px-6 py-5">
       {/* Totals Banner — two stat cards */}
       <div className="mb-5 grid grid-cols-2 gap-3">
         <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
@@ -213,37 +271,48 @@ export default function PayNowModal({
         </div>
       </div>
 
-      {error && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-          <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
-          </svg>
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-4"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
       <div className="space-y-4">
         {/* Date */}
         <div>
           <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Date</label>
-          <input
-            type="date"
+          <PremiumDatePicker
             value={paymentDate}
-            onChange={(e) => setPaymentDate(e.target.value)}
-            className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+            onChange={setPaymentDate}
+            placeholder="PAYMENT DATE"
+            ariaLabel="Payment Date"
+            headerLabel="Payment Date"
+            className="w-full"
           />
         </div>
 
         {/* Pay Amount & Payment Mode */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Pay Amount</label>
+          <div data-validation-field="payAmount">
+            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
+              Pay Amount <span className="text-red-500">*</span>
+            </label>
             <NumberInput
               value={payAmount}
-              onValueChange={setPayAmount}
+              onValueChange={(val) => {
+                setPayAmount(val);
+                clearFieldError("payAmount");
+              }}
               placeholder="PAY AMOUNT"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
+                Boolean(fieldErrors.payAmount)
+              )}`}
             />
+            <FieldError message={fieldErrors.payAmount} />
             <p className="mt-1 text-[10.5px] text-slate-500">
               Remaining Due: ₹{" "}
               {Math.max(
@@ -258,16 +327,25 @@ export default function PayNowModal({
             </p>
           </div>
           <div>
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Payment Mode</label>
+            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
+              Payment Mode <span className="text-red-500">*</span>
+            </label>
             <select
+              data-validation-field="mode"
               value={mode}
-              onChange={(e) => setMode(e.target.value)}
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+              onChange={(e) => {
+                setMode(e.target.value);
+                clearFieldError("mode");
+              }}
+              className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
+                Boolean(fieldErrors.mode)
+              )}`}
             >
               {PAYMENT_MODE_OPTIONS.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
+            <FieldError message={fieldErrors.mode} />
           </div>
         </div>
 
@@ -308,7 +386,7 @@ export default function PayNowModal({
               <option value="YES">YES</option>
             </select>
           </div>
-          <div>
+          <div data-validation-field="discountAmount">
             <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Discount Amount</label>
             {applyDiscount === "NO" ? (
               <input
@@ -319,12 +397,20 @@ export default function PayNowModal({
                 className="h-9 w-full cursor-not-allowed rounded-lg border border-slate-200 bg-slate-100 px-3 text-[12.5px] text-slate-400 placeholder:text-slate-400"
               />
             ) : (
-              <NumberInput
-                value={discountAmount}
-                onValueChange={setDiscountAmount}
-                placeholder="DISCOUNT AMOUNT"
-                className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-              />
+              <>
+                <NumberInput
+                  value={discountAmount}
+                  onValueChange={(val) => {
+                    setDiscountAmount(val);
+                    clearFieldError("discountAmount");
+                  }}
+                  placeholder="DISCOUNT AMOUNT"
+                  className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
+                    Boolean(fieldErrors.discountAmount)
+                  )}`}
+                />
+                <FieldError message={fieldErrors.discountAmount} />
+              </>
             )}
           </div>
         </div>

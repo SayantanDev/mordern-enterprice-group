@@ -15,6 +15,7 @@ export interface PremiumDatePickerProps {
   /** Optional subtitle inside the calendar header */
   headerLabel?: string;
   disabled?: boolean;
+  invalid?: boolean;
 }
 
 type ViewMode = "days" | "months" | "years";
@@ -156,6 +157,7 @@ export default function PremiumDatePicker({
   rangeEnd,
   headerLabel,
   disabled = false,
+  invalid = false,
 }: PremiumDatePickerProps) {
   const [open, setOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>("days");
@@ -380,15 +382,21 @@ export default function PremiumDatePicker({
         }}
         className={`group flex h-9 w-full items-center gap-1.5 rounded-lg border px-2.5 transition-all duration-150 ${
           open
-            ? "border-amber-500 bg-white ring-2 ring-amber-500/20 shadow-sm"
-            : "border-slate-200/90 bg-slate-50/60 hover:border-amber-400/70 hover:bg-white"
+            ? invalid
+              ? "border-rose-500 bg-white ring-2 ring-rose-500/20 shadow-sm"
+              : "border-amber-500 bg-white ring-2 ring-amber-500/20 shadow-sm"
+            : invalid
+              ? "border-rose-400 bg-rose-50/40 ring-2 ring-rose-500/15 hover:border-rose-500"
+              : "border-slate-200/90 bg-slate-50/60 hover:border-amber-400/70 hover:bg-white"
         } ${disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
       >
         <svg
           className={`h-3.5 w-3.5 shrink-0 transition-colors ${
-            open || value
-              ? "text-amber-600"
-              : "text-slate-400 group-hover:text-amber-500"
+            invalid
+              ? "text-rose-500"
+              : open || value
+                ? "text-amber-600"
+                : "text-slate-400 group-hover:text-amber-500"
           }`}
           fill="none"
           viewBox="0 0 24 24"

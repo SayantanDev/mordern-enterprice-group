@@ -3,6 +3,13 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 export default function AddCustomerPage() {
   const router = useRouter();
@@ -14,23 +21,85 @@ export default function AddCustomerPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
+
+  function validateForm() {
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
+
+    if (!name.trim()) {
+      errors.name = "Customer Name is required";
+      firstField ||= "name";
+    }
+    if (!mobile.trim()) {
+      errors.mobile = "Mobile Number is required";
+      firstField ||= "mobile";
+    } else if (!/^[0-9+\-\s()]{7,15}$/.test(mobile.trim())) {
+      errors.mobile = "Enter a valid mobile number";
+      firstField ||= "mobile";
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = "Enter a valid email address";
+      firstField ||= "email";
+    }
+    if (!type) {
+      errors.type = "Customer Type is required";
+      firstField ||= "type";
+    }
+
+    return { errors, firstField };
+  }
+
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.name) {
+    validationIssues.push({
+      field: "name",
+      label: "Customer Name",
+      message: fieldErrors.name,
+    });
+  }
+  if (fieldErrors.mobile) {
+    validationIssues.push({
+      field: "mobile",
+      label: "Mobile Number",
+      message: fieldErrors.mobile,
+    });
+  }
+  if (fieldErrors.email) {
+    validationIssues.push({
+      field: "email",
+      label: "Email",
+      message: fieldErrors.email,
+    });
+  }
+  if (fieldErrors.type) {
+    validationIssues.push({
+      field: "type",
+      label: "Type",
+      message: fieldErrors.type,
+    });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!name.trim()) {
-      setError("Customer Name is required.");
+    const { errors, firstField } = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
       return;
     }
-    if (!mobile.trim()) {
-      setError("Mobile Number is required.");
-      return;
-    }
-    if (!type) {
-      setError("Type is required.");
-      return;
-    }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -67,54 +136,85 @@ export default function AddCustomerPage() {
         Add Customer
       </h1>
 
-      {error && (
-        <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-5"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="grid grid-cols-1 gap-x-10 gap-y-4 lg:grid-cols-2">
           {/* Customer Name */}
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Customer Name <span className="text-red-500">*</span>
             </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="CUSTOMER NAME"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <input
+                data-validation-field="name"
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
+                placeholder="CUSTOMER NAME"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.name)
+                )}`}
+              />
+              <FieldError message={fieldErrors.name} />
+            </div>
           </div>
 
           {/* Mobile Number */}
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Mobile Number <span className="text-red-500">*</span>
             </label>
-            <input
-              type="text"
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              placeholder="MOBILE NUMBER"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <input
+                data-validation-field="mobile"
+                type="text"
+                value={mobile}
+                onChange={(e) => {
+                  setMobile(e.target.value);
+                  clearFieldError("mobile");
+                }}
+                placeholder="MOBILE NUMBER"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.mobile)
+                )}`}
+              />
+              <FieldError message={fieldErrors.mobile} />
+            </div>
           </div>
 
           {/* Email id */}
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Email id
             </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="EMAIL ID"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <input
+                data-validation-field="email"
+                type="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearFieldError("email");
+                }}
+                placeholder="EMAIL ID"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.email)
+                )}`}
+              />
+              <FieldError message={fieldErrors.email} />
+            </div>
           </div>
 
           {/* Address */}
@@ -127,24 +227,33 @@ export default function AddCustomerPage() {
               value={address}
               onChange={(e) => setAddress(e.target.value)}
               placeholder="ADDRESS"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+              className={`col-span-8 h-9 rounded border px-3 text-[12px] ${fieldControlClass(false)}`}
             />
           </div>
 
           {/* Type */}
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Type <span className="text-red-500">*</span>
             </label>
-            <select
-              value={type}
-              onChange={(e) => setType(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            >
-              <option value="">SELECT TYPE</option>
-              <option value="CASH">CASH</option>
-              <option value="CREDIT">CREDIT</option>
-            </select>
+            <div className="col-span-8">
+              <select
+                data-validation-field="type"
+                value={type}
+                onChange={(e) => {
+                  setType(e.target.value);
+                  clearFieldError("type");
+                }}
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.type)
+                )}`}
+              >
+                <option value="">SELECT TYPE</option>
+                <option value="CASH">CASH</option>
+                <option value="CREDIT">CREDIT</option>
+              </select>
+              <FieldError message={fieldErrors.type} />
+            </div>
           </div>
         </div>
 
@@ -152,7 +261,7 @@ export default function AddCustomerPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
+            className="btn-add h-10 w-full max-w-[260px]"
           >
             {submitting ? "Submitting..." : "Submit"}
           </button>

@@ -6,6 +6,12 @@ import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 interface CustomerOption {
   _id: number;
@@ -114,6 +120,26 @@ function AddOrEditSalesQuotationContent() {
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearFieldErrors(...keys: string[]) {
+    setFieldErrors((prev) => {
+      if (!keys.some((k) => k in prev)) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  }
+
+  function clearLineErrors() {
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (k !== "items" && !k.startsWith("line_")) next[k] = v;
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     const now = new Date();
@@ -223,6 +249,7 @@ function AddOrEditSalesQuotationContent() {
 
   function handleCustomerChange(val: string) {
     setCustomerId(val);
+    clearFieldErrors("customer");
     const found = customers.find((c) => String(c._id) === val);
     if (found) {
       setContact(found.mobile || "");
@@ -235,6 +262,7 @@ function AddOrEditSalesQuotationContent() {
     setLines((prev) =>
       prev.map((l, i) => (i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l))
     );
+    clearFieldErrors("items", `line_${idx}_item`, `line_${idx}_qty`);
   }
 
   function handleItemSelect(idx: number, itemName: string) {
@@ -259,22 +287,95 @@ function AddOrEditSalesQuotationContent() {
   const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
   const payableAmount = round2(grandTotal - discount + shippingCharge + extraCharge);
 
+  function validateForm() {
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
+
+    if (!customerId) {
+      errors.customer = "Please select a Customer";
+      firstField ||= "customer";
+    }
+    if (!quotationDate) {
+      errors.quotationDate = "Quotation Date is required";
+      firstField ||= "quotationDate";
+    }
+    if (!dueDate) {
+      errors.dueDate = "Due Date is required";
+      firstField ||= "dueDate";
+    }
+
+    const activeRows = lines
+      .map((l, idx) => ({ l, idx }))
+      .filter(({ l }) => Boolean(l.itemName || l.item));
+
+    if (activeRows.length === 0) {
+      errors.items = "Please select at least one Item";
+      errors.line_0_item = "Select an item";
+      firstField ||= "items";
+    } else {
+      for (const { l, idx } of activeRows) {
+        if (!(Number(l.quantity) > 0)) {
+          errors[`line_${idx}_qty`] = "Qty must be greater than 0";
+          firstField ||= "items";
+        }
+      }
+    }
+
+    return { errors, firstField };
+  }
+
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.customer) {
+    validationIssues.push({
+      field: "customer",
+      label: "Customer",
+      message: fieldErrors.customer,
+    });
+  }
+  if (fieldErrors.quotationDate) {
+    validationIssues.push({
+      field: "quotationDate",
+      label: "Quotation Date",
+      message: fieldErrors.quotationDate,
+    });
+  }
+  if (fieldErrors.dueDate) {
+    validationIssues.push({
+      field: "dueDate",
+      label: "Due Date",
+      message: fieldErrors.dueDate,
+    });
+  }
+  if (fieldErrors.items) {
+    validationIssues.push({
+      field: "items",
+      label: "Items",
+      message: fieldErrors.items,
+    });
+  }
+  Object.entries(fieldErrors).forEach(([key, msg]) => {
+    const match = /^line_(\d+)_qty$/.exec(key);
+    if (match) {
+      validationIssues.push({
+        field: key,
+        label: `Row ${Number(match[1]) + 1}`,
+        message: msg,
+        targetField: "items",
+      });
+    }
+  });
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!customerId) {
-      setError("Please select a Customer.");
+    const { errors, firstField } = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
       return;
     }
-    if (lines.every((l) => !l.itemName && !l.item)) {
-      setError("Please select at least one Item.");
-      return;
-    }
-    if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
-      setError("Please enter Qty greater than 0 for all selected items.");
-      return;
-    }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -345,13 +446,17 @@ function AddOrEditSalesQuotationContent() {
         <div className="mb-4 text-xs text-slate-500">Loading quotation...</div>
       )}
 
-      {error && (
-        <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-5"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {/* Top Form Grid */}
         <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 lg:grid-cols-12">
           {/* Referred By */}
@@ -378,11 +483,11 @@ function AddOrEditSalesQuotationContent() {
           <div className="hidden lg:col-span-6 lg:block" />
 
           {/* Customer */}
-          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3 lg:col-span-6">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Customer <span className="text-red-500">*</span>
             </label>
-            <div className="col-span-8">
+            <div data-validation-field="customer" className="col-span-8">
               <SearchableSelect
                 value={customerId}
                 onChange={handleCustomerChange}
@@ -392,7 +497,9 @@ function AddOrEditSalesQuotationContent() {
                 }))}
                 placeholder="SELECT CUSTOMER"
                 searchPlaceholder="Search customer..."
+                invalid={Boolean(fieldErrors.customer)}
               />
+              <FieldError message={fieldErrors.customer} />
             </div>
           </div>
 
@@ -435,38 +542,48 @@ function AddOrEditSalesQuotationContent() {
               className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
             />
           </div>
-          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3 lg:col-span-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Quotation Date <span className="text-red-500">*</span>
             </label>
-            <div className="col-span-8">
+            <div data-validation-field="quotationDate" className="col-span-8">
               <PremiumDatePicker
                 value={quotationDate}
-                onChange={setQuotationDate}
+                onChange={(val) => {
+                  setQuotationDate(val);
+                  clearFieldErrors("quotationDate");
+                }}
                 placeholder="QUOTATION DATE"
                 ariaLabel="Quotation Date"
                 headerLabel="Quotation Date"
                 rangeStart={quotationDate}
                 rangeEnd={dueDate}
+                invalid={Boolean(fieldErrors.quotationDate)}
                 className="w-full"
               />
+              <FieldError message={fieldErrors.quotationDate} />
             </div>
           </div>
-          <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3 lg:col-span-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Due Date <span className="text-red-500">*</span>
             </label>
-            <div className="col-span-8">
+            <div data-validation-field="dueDate" className="col-span-8">
               <PremiumDatePicker
                 value={dueDate}
-                onChange={setDueDate}
+                onChange={(val) => {
+                  setDueDate(val);
+                  clearFieldErrors("dueDate");
+                }}
                 placeholder="DUE DATE"
                 ariaLabel="Due Date"
                 headerLabel="Due Date"
                 rangeStart={quotationDate}
                 rangeEnd={dueDate}
+                invalid={Boolean(fieldErrors.dueDate)}
                 className="w-full"
               />
+              <FieldError message={fieldErrors.dueDate} />
             </div>
           </div>
 
@@ -496,7 +613,14 @@ function AddOrEditSalesQuotationContent() {
         </div>
 
         {/* Items Table */}
-        <div className="overflow-x-auto border border-slate-200">
+        <div
+          data-validation-field="items"
+          className={`overflow-x-auto rounded-lg border transition-colors ${
+            fieldErrors.items
+              ? "border-rose-300 ring-2 ring-rose-500/10"
+              : "border-slate-200"
+          }`}
+        >
           <table className="w-full min-w-[1060px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
@@ -556,8 +680,14 @@ function AddOrEditSalesQuotationContent() {
                       }))}
                       placeholder="SELECT ITEMS"
                       searchPlaceholder="Search item..."
-                      className="h-8 border-transparent"
+                      invalid={Boolean(fieldErrors[`line_${idx}_item`])}
+                      className={
+                        fieldErrors[`line_${idx}_item`]
+                          ? "h-8"
+                          : "h-8 border-transparent"
+                      }
                     />
+                    <FieldError message={fieldErrors[`line_${idx}_item`]} />
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <input
@@ -643,9 +773,10 @@ function AddOrEditSalesQuotationContent() {
                       <button
                         type="button"
                         disabled={lines.length <= 1}
-                        onClick={() =>
-                          setLines((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => {
+                          setLines((prev) => prev.filter((_, i) => i !== idx));
+                          clearLineErrors();
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
                       >
                         −
@@ -748,9 +879,15 @@ function AddOrEditSalesQuotationContent() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
+            className="btn-add h-10 w-full max-w-[260px]"
           >
-            {submitting ? "Submitting..." : "Submit"}
+            {submitting
+              ? editId
+                ? "Updating..."
+                : "Submitting..."
+              : editId
+                ? "Update Quotation"
+                : "Submit"}
           </button>
         </div>
       </form>
