@@ -71,9 +71,9 @@ export default function AddExpensePage() {
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
-          expense_cat_id: categoryId,
-          expense_amount: Number(amount),
-          expense_remarks: remarks.trim(),
+          category: categoryId,
+          amount: Number(amount),
+          remarks: remarks.trim(),
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };

@@ -55,12 +55,14 @@ export default function ListExpensesPage() {
           headers: getClientAuthHeaders(),
         });
         const json = await res.json().catch(() => ({}));
-        const list = Array.isArray(json) ? json : json.categories ?? json.data ?? [];
+        const list = Array.isArray(json)
+          ? json
+          : (json.categories ?? json.data ?? []);
         setCategories(
           list.map((c: any) => ({
             id: String(c.id ?? c._id),
             name: c.name ?? c.category_name ?? "",
-          }))
+          })),
         );
       } catch {
         /* ignore */
@@ -104,16 +106,24 @@ export default function ListExpensesPage() {
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load expenses");
+        setError(
+          err instanceof Error ? err.message : "Failed to load expenses",
+        );
       } finally {
         setLoading(false);
       }
     },
-    [page, limit]
+    [page, limit],
   );
 
   useEffect(() => {
-    fetchExpenses({ page, limit, search: searchQuery.trim() || undefined, dateFrom, dateTo });
+    fetchExpenses({
+      page,
+      limit,
+      search: searchQuery.trim() || undefined,
+      dateFrom,
+      dateTo,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
@@ -143,18 +153,27 @@ export default function ListExpensesPage() {
     try {
       const res = await fetch(`/api/expenses/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", ...getClientAuthHeaders() },
+        headers: {
+          "Content-Type": "application/json",
+          ...getClientAuthHeaders(),
+        },
         body: JSON.stringify({
-          expense_cat_id: editRow.categoryId,
-          expense_amount: Number(editRow.amount),
-          expense_remarks: editRow.remarks,
+          category: editRow.categoryId,
+          amount: Number(editRow.amount),
+          remarks: editRow.remarks,
         }),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to update expense");
       showToast("Expense updated");
       setEditRow(null);
-      fetchExpenses({ page, limit, search: searchQuery.trim() || undefined, dateFrom, dateTo });
+      fetchExpenses({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+        dateFrom,
+        dateTo,
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Update failed");
     } finally {
@@ -172,7 +191,13 @@ export default function ListExpensesPage() {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(json.error || "Failed to delete expense");
       showToast("Expense deleted");
-      fetchExpenses({ page, limit, search: searchQuery.trim() || undefined, dateFrom, dateTo });
+      fetchExpenses({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+        dateFrom,
+        dateTo,
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Delete failed");
     }
@@ -247,8 +272,18 @@ export default function ListExpensesPage() {
           type="submit"
           className="inline-flex h-11 items-center justify-center gap-1.5 rounded bg-[#2563eb] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
           </svg>
           Search
         </button>
@@ -271,20 +306,28 @@ export default function ListExpensesPage() {
               <th className="border border-slate-200 px-4 py-3">REMARKS</th>
               <th className="border border-slate-200 px-4 py-3">AMOUNT</th>
               <th className="border border-slate-200 px-4 py-3">PAYEE NAME</th>
-              <th className="w-20 border border-slate-200 px-4 py-3 text-center">DELETE</th>
+              <th className="w-20 border border-slate-200 px-4 py-3 text-center">
+                DELETE
+              </th>
             </tr>
           </thead>
 
           <tbody className="text-[13px] text-slate-800">
             {loading ? (
               <tr>
-                <td colSpan={7} className="border border-slate-200 py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={7}
+                  className="border border-slate-200 py-10 text-center text-sm text-slate-500"
+                >
                   Loading expenses...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="border border-slate-200 py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={7}
+                  className="border border-slate-200 py-8 text-center text-sm text-slate-500"
+                >
                   No expenses found.
                 </td>
               </tr>
@@ -309,18 +352,39 @@ export default function ListExpensesPage() {
                         title="Edit expense"
                         className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#54b800]/40 text-[#54b800] transition hover:bg-[#54b800]/10"
                       >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                          />
                         </svg>
                       </button>
                     </td>
                     <td className="border border-slate-200 px-4 py-4">
-                      {exp.date || (exp.expenseDate ? String(exp.expenseDate).slice(0, 10) : "")}
+                      {exp.date ||
+                        (exp.expenseDate
+                          ? String(exp.expenseDate).slice(0, 10)
+                          : "")}
                     </td>
-                    <td className="border border-slate-200 px-4 py-4 uppercase">{category}</td>
-                    <td className="border border-slate-200 px-4 py-4">{exp.remarks || ""}</td>
-                    <td className="border border-slate-200 px-4 py-4 font-medium">{exp.amount ?? ""}</td>
-                    <td className="border border-slate-200 px-4 py-4 uppercase">{payee}</td>
+                    <td className="border border-slate-200 px-4 py-4 uppercase">
+                      {category}
+                    </td>
+                    <td className="border border-slate-200 px-4 py-4">
+                      {exp.remarks || ""}
+                    </td>
+                    <td className="border border-slate-200 px-4 py-4 font-medium">
+                      {exp.amount ?? ""}
+                    </td>
+                    <td className="border border-slate-200 px-4 py-4 uppercase">
+                      {payee}
+                    </td>
                     <td className="border border-slate-200 px-4 py-3 text-center">
                       <button
                         type="button"
@@ -328,8 +392,18 @@ export default function ListExpensesPage() {
                         title="Delete expense"
                         className="inline-flex h-9 w-9 items-center justify-center rounded bg-[#dc2626] text-white hover:bg-red-700"
                       >
-                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
                         </svg>
                       </button>
                     </td>
@@ -352,7 +426,8 @@ export default function ListExpensesPage() {
           <strong className="font-semibold text-slate-800">
             {Math.min(page * limit, total)}
           </strong>{" "}
-          of <strong className="font-semibold text-slate-800">{total}</strong> entries
+          of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+          entries
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -392,19 +467,31 @@ export default function ListExpensesPage() {
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Edit Expense</h2>
-              <button type="button" onClick={() => setEditRow(null)} className="text-slate-400 hover:text-slate-700">×</button>
+              <button
+                type="button"
+                onClick={() => setEditRow(null)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                ×
+              </button>
             </div>
             <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
               <div>
                 <label className="mb-1 block font-semibold">Category *</label>
                 <select
                   value={editRow.categoryId || ""}
-                  onChange={(e) => setEditRow((p) => (p ? { ...p, categoryId: e.target.value } : null))}
+                  onChange={(e) =>
+                    setEditRow((p) =>
+                      p ? { ...p, categoryId: e.target.value } : null,
+                    )
+                  }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 >
                   <option value="">SELECT CATEGORY</option>
                   {categories.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -414,7 +501,11 @@ export default function ListExpensesPage() {
                   type="number"
                   step="any"
                   value={editRow.amount ?? ""}
-                  onChange={(e) => setEditRow((p) => (p ? { ...p, amount: e.target.value } : null))}
+                  onChange={(e) =>
+                    setEditRow((p) =>
+                      p ? { ...p, amount: e.target.value } : null,
+                    )
+                  }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
@@ -423,13 +514,27 @@ export default function ListExpensesPage() {
                 <input
                   type="text"
                   value={editRow.remarks || ""}
-                  onChange={(e) => setEditRow((p) => (p ? { ...p, remarks: e.target.value } : null))}
+                  onChange={(e) =>
+                    setEditRow((p) =>
+                      p ? { ...p, remarks: e.target.value } : null,
+                    )
+                  }
                   className="h-9 w-full rounded border border-slate-300 px-3"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setEditRow(null)} className="rounded border border-slate-300 px-4 py-2 font-semibold text-slate-700">Cancel</button>
-                <button type="submit" disabled={editSaving} className="rounded bg-[#2563eb] px-5 py-2 font-semibold text-white hover:bg-blue-700">
+                <button
+                  type="button"
+                  onClick={() => setEditRow(null)}
+                  className="rounded border border-slate-300 px-4 py-2 font-semibold text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="rounded bg-[#2563eb] px-5 py-2 font-semibold text-white hover:bg-blue-700"
+                >
                   {editSaving ? "Saving..." : "Save"}
                 </button>
               </div>
