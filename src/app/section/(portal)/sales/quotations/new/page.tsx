@@ -30,6 +30,8 @@ interface CatalogItem {
   wholesalePrice?: number;
   openingStock?: number;
   availableQuantity?: number;
+  godownStock?: number; // 👈 add
+  shopStock?: number;
 }
 
 interface QuotationLine {
@@ -40,6 +42,8 @@ interface QuotationLine {
   height: number;
   width: number;
   area: number;
+  fromGodown: number; // 👈 from G
+  fromShop: number;
   quantity: number;
   uom: string;
   unitPrice: number;
@@ -58,12 +62,22 @@ function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
     recalcArea && height > 0 && width > 0
       ? round2((height * width) / 144)
       : Number(line.area) || 0;
-  const quantity = Number(line.quantity) || 0;
-  console.log("new qty is ", quantity);
-
+  const fromGodown = Number(line.fromGodown) || 0;
+  const fromShop = Number(line.fromShop) || 0;
+  const quantity = fromGodown + fromShop; // 👈 total = G + S
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
-  return { ...line, height, width, area, quantity, unitPrice, netPrice };
+  return {
+    ...line,
+    height,
+    width,
+    area,
+    fromGodown,
+    fromShop,
+    quantity,
+    unitPrice,
+    netPrice,
+  };
 }
 
 function emptyLine(): QuotationLine {
@@ -74,6 +88,8 @@ function emptyLine(): QuotationLine {
     height: 0,
     width: 0,
     area: 0,
+    fromGodown: 0, // 👈
+    fromShop: 0,
     quantity: 0,
     uom: "",
     unitPrice: 0,
@@ -134,7 +150,7 @@ function AddOrEditSalesQuotationContent() {
         (r) => (r.ok ? r.json() : { data: [] }),
       ),
       fetch(
-        "/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock",
+        "/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock,shopStock",
         { headers },
       ).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
@@ -203,6 +219,8 @@ function AddOrEditSalesQuotationContent() {
                   height: Number(it.height) || 0,
                   width: Number(it.width) || 0,
                   area: Number(it.area) || 0,
+                  fromGodown: Number(it.fromGodown) || 0,
+                  fromShop: Number(it.fromShop) || 0,
                   quantity: Number(it.quantity) || 0,
                   uom: String(it.uom || ""),
                   unitPrice: Number(it.unitPrice) || 0,
@@ -326,6 +344,8 @@ function AddOrEditSalesQuotationContent() {
             height: Number(l.height) || 0,
             width: Number(l.width) || 0,
             area: Number(l.area) || 0,
+            fromGodown: Number(l.fromGodown) || 0, // 👈 add
+            fromShop: Number(l.fromShop) || 0,
             quantity: Number(l.quantity) || 1,
             uom: l.uom,
             unitPrice: Number(l.unitPrice) || 0,
@@ -637,28 +657,65 @@ function AddOrEditSalesQuotationContent() {
                       />
                     </td>
                     <td className="border-r border-slate-200 p-1.5">
-                      <NumberInput
-                        min={1}
-                        value={line.quantity}
-                        placeholder=""
-                        onValueChange={(val) =>
-                          updateLine(idx, { quantity: val })
-                        }
-                        className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
-                          line.quantity <= 0 || isOutOfStock
-                            ? "bg-[#f8d7da]"
-                            : "bg-white"
-                        }`}
-                      />
-                      {line.quantity <= 0 ? (
-                        <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                          REQUIRED
-                        </div>
-                      ) : isOutOfStock ? (
-                        <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                          OUT OF STOCK ({availableStock})
-                        </div>
-                      ) : null}
+                      {(() => {
+                        const gAvail = matchedItem?.godownStock ?? 0;
+                        const sAvail = matchedItem?.shopStock ?? 0;
+                        const overG = line.fromGodown > gAvail;
+                        const overS = line.fromShop > sAvail;
+                        return (
+                          <div className="flex flex-col gap-1">
+                            {/* G row */}
+                            <div className="flex items-center gap-1">
+                              <span className="w-4 text-center text-[9px] font-bold text-blue-600">
+                                G
+                              </span>
+                              <NumberInput
+                                min={0}
+                                value={line.fromGodown}
+                                placeholder="0"
+                                onValueChange={(val) =>
+                                  updateLine(idx, { fromGodown: val })
+                                }
+                                className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overG ? "bg-[#f8d7da]" : "bg-white"}`}
+                              />
+                              <span className="w-8 text-[9px] text-slate-400">
+                                /{gAvail}
+                              </span>
+                            </div>
+                            {/* S row */}
+                            <div className="flex items-center gap-1">
+                              <span className="w-4 text-center text-[9px] font-bold text-emerald-600">
+                                S
+                              </span>
+                              <NumberInput
+                                min={0}
+                                value={line.fromShop}
+                                placeholder="0"
+                                onValueChange={(val) =>
+                                  updateLine(idx, { fromShop: val })
+                                }
+                                className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overS ? "bg-[#f8d7da]" : "bg-white"}`}
+                              />
+                              <span className="w-8 text-[9px] text-slate-400">
+                                /{sAvail}
+                              </span>
+                            </div>
+                            {/* total / errors */}
+                            <div className="text-center text-[9.5px] font-bold text-slate-600">
+                              QTY: {line.quantity}
+                            </div>
+                            {line.quantity <= 0 ? (
+                              <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                                REQUIRED
+                              </div>
+                            ) : overG || overS ? (
+                              <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                                OUT OF STOCK
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="border-r border-slate-200 p-1.5">
                       <input
@@ -711,6 +768,8 @@ function AddOrEditSalesQuotationContent() {
                                   height: 0, // cleared
                                   width: 0, // cleared
                                   area: 0, // cleared
+                                  fromGodown: 0, // 👈 add
+                                  fromShop: 0,
                                 },
                                 false,
                               ),

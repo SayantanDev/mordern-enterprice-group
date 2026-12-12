@@ -14,6 +14,7 @@ export interface IItem extends BaseFields {
   hsnSac?: string;
   description?: string;
   openingStock: number;
+  shopStock: number; 
   reorderQuantity: number;
   isInInventory: boolean;
   isAvailable: boolean;
@@ -39,6 +40,7 @@ const itemSchema = new Schema<IItem>({
   hsnSac: String,
   description: String,
   openingStock: { type: Number, default: 0 },
+   shopStock: { type: Number, default: 0 },
   reorderQuantity: { type: Number, default: 0 },
   isInInventory: { type: Boolean, default: false },
   isAvailable: { type: Boolean, default: false },

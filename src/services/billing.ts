@@ -34,6 +34,10 @@ export function computeSalesLines(lines: Record<string, unknown>[] = []) {
     let area = Number(l.area) || 0;
     if (!area && height && width) area = round2((height * width) / 144); // inches -> sq.ft
     const unitPrice = Number(l.unitPrice) || 0;
+        const fromShop = Math.max(0, Number(l.fromShop) || 0);
+    let fromGodown = Math.max(0, Number(l.fromGodown) || 0);
+    // Old flow / no split sent → pull everything from Godown (safe default)
+    if (!fromGodown && !fromShop) fromGodown = quantity;
     return {
       ...l,
       quantity,
@@ -41,6 +45,8 @@ export function computeSalesLines(lines: Record<string, unknown>[] = []) {
       width,
       area,
       unitPrice,
+      fromGodown,
+      fromShop,
       netPrice: round2((area > 0 ? area : 1) * quantity * unitPrice),
     };
   });

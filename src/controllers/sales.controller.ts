@@ -13,6 +13,33 @@ const sync = async (inv: M.ISalesInvoice | null) => {
 };
 
 // ================= Sales invoices =================
+// Keep Item.shopStock in step with how much each sale pulls from Shop.
+// Selling fromShop units removes them from the shop; cancel/delete/edit puts them back.
+function shopPulls(
+  doc: { items?: { item?: number; fromShop?: number }[]; isCancel?: boolean; isDeleted?: boolean } | null | undefined
+) {
+  const map = new Map<number, number>();
+  if (!doc || doc.isCancel || doc.isDeleted) return map;
+  for (const l of doc.items || []) {
+    const id = Number(l.item);
+    if (!id) continue;
+    map.set(id, (map.get(id) || 0) + (Number(l.fromShop) || 0));
+  }
+  return map;
+}
+
+async function syncShopStock(
+  before: Record<string, unknown> | undefined,
+  after: { items?: { item?: number; fromShop?: number }[]; isCancel?: boolean; isDeleted?: boolean }
+) {
+  const beforeMap = shopPulls(before as never);
+  const afterMap = shopPulls(after);
+  const ids = new Set<number>([...beforeMap.keys(), ...afterMap.keys()]);
+  for (const id of ids) {
+    const delta = (afterMap.get(id) || 0) - (beforeMap.get(id) || 0); // extra units now pulled from shop
+    if (delta !== 0) await M.Item.updateOne({ _id: id }, { $inc: { shopStock: -delta } });
+  }
+}
 const baseInvoices = crud(M.SalesInvoice, {
   search: ['invoiceNo', 'customerName', 'customerMobile'],
   filters: ['customer', 'customerType', 'staff', 'isCancel', 'isReturn', 'isDelivered', 'addedBy', 'quotation'],
@@ -57,6 +84,7 @@ const baseInvoices = crud(M.SalesInvoice, {
     if (before && before.customer !== doc.customer) {
       await B.recalcCustomerBalance(before.customer as number | undefined);
     }
+    await syncShopStock(before, doc as never);
   },
 });
 
@@ -100,12 +128,22 @@ export const invoices = {
     const inv = await createInvoiceWithPayment(ctx);
     return NextResponse.json(inv, { status: 201 });
   },
-  cancel: async (ctx: ApiContext) => {
+    cancel: async (ctx: ApiContext) => {
     const inv = await M.SalesInvoice.findById(Number(ctx.params.id));
     if (!inv) throw notFound('Invoice');
+    const wasCancel = inv.isCancel;
     inv.isCancel = ctx.body.cancel !== false;
     await inv.save();
     await sync(inv);
+    if (wasCancel !== inv.isCancel) {
+      // cancelled → give shop units back (+); reactivated → pull them again (−)
+      const sign = inv.isCancel ? 1 : -1;
+      for (const l of inv.items) {
+        const id = Number(l.item);
+        const fs = Number((l as unknown as { fromShop?: number }).fromShop) || 0;
+        if (id && fs) await M.Item.updateOne({ _id: id }, { $inc: { shopStock: sign * fs } });
+      }
+    }
     publishRealtime({
       collection: 'sales_invoices',
       id: inv._id,

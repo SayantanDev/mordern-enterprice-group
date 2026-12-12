@@ -28,6 +28,9 @@ export interface ISalesLine {
   status: string;
   deliveryAddress?: string;
   returnedQuantity: number;
+   
+  fromGodown?: number;   // 👈 units taken from Godown
+  fromShop?: number;     // 👈 units taken from Shop
   statusUpdatedBy?: number;
   statusUpdatedAt?: Date;
 }

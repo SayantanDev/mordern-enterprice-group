@@ -88,7 +88,7 @@ export const items = {
     const soldMap = new Map(sold.map((x) => [Number(x._id), x]));
     const boughtMap = new Map(bought.map((x) => [Number(x._id), x]));
 
-    rows.forEach((row) => {
+        rows.forEach((row) => {
       const id = Number(row._id);
       const sq = soldMap.get(id) || { q: 0, r: 0 };
       const bq = boughtMap.get(id) || { q: 0, r: 0 };
@@ -97,12 +97,68 @@ export const items = {
       row.purchaseReturnQty = round2(bq.r || 0);
       row.soldQty = round2(sq.q || 0);
       row.salesReturnQty = round2(sq.r || 0);
-      row.availableQuantity = round2(opening + (bq.q || 0) - (bq.r || 0) - (sq.q || 0) + (sq.r || 0));
+      const available = round2(opening + (bq.q || 0) - (bq.r || 0) - (sq.q || 0) + (sq.r || 0));
+      row.availableQuantity = available;
+      // ── G / S split ──  shopStock is stored; godown is derived
+      const shop = Math.min(Math.max(0, Number(row.shopStock) || 0), Math.max(0, available));
+      row.shopStock = shop;
+      row.godownStock = round2(Math.max(0, available) - shop);   // 👈 THIS line was missing
     });
 
     return result;
   },
 };
+
+// Available qty for a single item (same formula as items.list)
+async function itemAvailableQty(itemId: number): Promise<number> {
+  const item = await M.Item.findById(itemId).lean();
+  if (!item) throw notFound('Item');
+  const liveFilter = { isDeleted: { $ne: true } };
+  const [sold, bought] = await Promise.all([
+    M.SalesInvoice.aggregate<{ q: number; r: number }>([
+      { $match: { ...liveFilter, isCancel: { $ne: true }, 'items.item': itemId } },
+      { $unwind: '$items' },
+      { $match: { 'items.item': itemId } },
+      { $group: { _id: null, q: { $sum: '$items.quantity' }, r: { $sum: { $ifNull: ['$items.returnedQuantity', 0] } } } },
+    ]),
+    M.PurchaseInvoice.aggregate<{ q: number; r: number }>([
+      { $match: { ...liveFilter, 'items.item': itemId } },
+      { $unwind: '$items' },
+      { $match: { 'items.item': itemId } },
+      { $group: { _id: null, q: { $sum: '$items.quantity' }, r: { $sum: { $ifNull: ['$items.returnedQuantity', 0] } } } },
+    ]),
+  ]);
+  const sq = sold[0] || { q: 0, r: 0 };
+  const bq = bought[0] || { q: 0, r: 0 };
+  return round2((Number(item.openingStock) || 0) + sq.r + bq.q - bq.r - sq.q);
+}
+
+// POST /api/items/:id/transfer   { qty }   moves stock Godown → Shop
+export async function transferItemStock(ctx: ApiContext) {
+  const id = Number(ctx.params.id);
+  const qty = round2(Number(ctx.body?.qty) || 0);
+  if (!(qty > 0)) throw bad('qty must be greater than 0');
+
+  const item = await M.Item.findById(id);
+  if (!item) throw notFound('Item');
+
+  const available = await itemAvailableQty(id);
+  const shop = Math.max(0, Number((item as unknown as { shopStock?: number }).shopStock) || 0);
+  const godown = round2(Math.max(0, available) - shop);
+  if (qty > godown) throw bad(`Only ${godown} available in Godown`);
+
+  (item as unknown as { shopStock: number }).shopStock = round2(shop + qty);
+  await item.save();
+
+  publishRealtime({
+    collection: 'items',
+    id,
+    action: 'update',
+    actorId: ctx.user?._id,
+    actorName: ctx.user?.fullName || ctx.user?.username,
+  });
+  return item;
+}
 
 export const suppliers = crud(M.Supplier, {
   search: ['name', 'mobile', 'email', 'gstin'],

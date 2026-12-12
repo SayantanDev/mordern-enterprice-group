@@ -13,6 +13,8 @@ interface ItemRow {
   size?: string;
   openingStock?: number;
   availableQuantity?: number;
+  godownStock?: number; // 👈 add
+  shopStock?: number;
   purchasedQty?: number;
   purchaseReturnQty?: number;
   soldQty?: number;
@@ -35,6 +37,10 @@ export default function ListItemsPage() {
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
+  const [stockModal, setStockModal] = useState<ItemRow | null>(null);
+  const [transferQty, setTransferQty] = useState(0);
+  const [transferring, setTransferring] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -80,7 +86,7 @@ export default function ListItemsPage() {
       "purchase_returns",
     ],
     fetchItems,
-    { paused: Boolean(deleteTarget) }
+    { paused: Boolean(deleteTarget) },
   );
 
   useEffect(() => {
@@ -115,6 +121,40 @@ export default function ListItemsPage() {
       setError(err instanceof Error ? err.message : "Failed to delete item");
     } finally {
       setDeletingId(null);
+    }
+  }
+  async function handleTransfer() {
+    if (!stockModal) return;
+    const qty = Number(transferQty) || 0;
+    const g = stockModal.godownStock ?? 0;
+    if (qty <= 0) {
+      setTransferError("Enter a quantity greater than 0.");
+      return;
+    }
+    if (qty > g) {
+      setTransferError(`Only ${g} in Godown.`);
+      return;
+    }
+    setTransferring(true);
+    setTransferError(null);
+    try {
+      const res = await fetch(`/api/items/${stockModal._id}/transfer`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...getClientAuthHeaders(),
+        },
+        body: JSON.stringify({ qty }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(json?.error || "Transfer failed");
+      setStockModal(null);
+      setTransferQty(0);
+      fetchItems();
+    } catch (err) {
+      setTransferError(err instanceof Error ? err.message : "Transfer failed");
+    } finally {
+      setTransferring(false);
     }
   }
 
@@ -193,22 +233,22 @@ export default function ListItemsPage() {
 
       {/* Search & Download */}
       <form
-  onSubmit={(e) => {
-    e.preventDefault();
-    if (page !== 1) setPage(1);
-    else fetchItems();
-  }}
-  className="mb-5 flex flex-wrap items-center justify-center gap-3"
->
-  <input
-    type="text"
-    value={search}
-    onChange={(e) => setSearch(e.target.value)}
-    placeholder="SEARCH"
-    className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
-  />
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (page !== 1) setPage(1);
+          else fetchItems();
+        }}
+        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+      >
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="SEARCH"
+          className="h-9 w-full max-w-[320px] rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#2563eb] focus:outline-none"
+        />
 
-  {/* <button
+        {/* <button
     type="submit"
     className="inline-flex h-9 items-center gap-1.5 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-blue-700"
   >
@@ -219,30 +259,40 @@ export default function ListItemsPage() {
     Search
   </button> */}
 
-  {/* 👇 Clear */}
-  <button
-    type="button"
-    onClick={() => {
-      setSearch("");
-      if (page !== 1) setPage(1);
-      else fetchItems();
-    }}
-    className="btn-search"
-  >
-    <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-    </svg>
-    Clear
-  </button>
+        {/* 👇 Clear */}
+        <button
+          type="button"
+          onClick={() => {
+            setSearch("");
+            if (page !== 1) setPage(1);
+            else fetchItems();
+          }}
+          className="btn-search"
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2.2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M6 18L18 6M6 6l12 12"
+            />
+          </svg>
+          Clear
+        </button>
 
-  <button
-    type="button"
-    onClick={handleDownload}
-    className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
-  >
-    Download
-  </button>
-</form>
+        <button
+          type="button"
+          onClick={handleDownload}
+          className="inline-flex h-9 items-center gap-1.5 rounded bg-[#0d9488] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-teal-700"
+        >
+          Download
+        </button>
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
@@ -250,93 +300,118 @@ export default function ListItemsPage() {
         </div>
       )}
       {/* Pagination — placed ABOVE the table */}
-<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
-  {/* Left: showing count + rows per page */}
-  <div className="flex items-center gap-4">
-    <span>
-      Showing{" "}
-      <strong className="font-semibold text-slate-800">
-        {total === 0 ? 0 : (page - 1) * limit + 1}
-      </strong>
-      –
-      <strong className="font-semibold text-slate-800">
-        {Math.min(page * limit, total)}
-      </strong>{" "}
-      of <strong className="font-semibold text-slate-800">{total}</strong> entries
-    </span>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-[12px] text-slate-600">
+        {/* Left: showing count + rows per page */}
+        <div className="flex items-center gap-4">
+          <span>
+            Showing{" "}
+            <strong className="font-semibold text-slate-800">
+              {total === 0 ? 0 : (page - 1) * limit + 1}
+            </strong>
+            –
+            <strong className="font-semibold text-slate-800">
+              {Math.min(page * limit, total)}
+            </strong>{" "}
+            of <strong className="font-semibold text-slate-800">{total}</strong>{" "}
+            entries
+          </span>
 
-    <label className="flex items-center gap-1.5">
-      <span className="text-slate-500">Rows:</span>
-      <select
-        value={limit}
-        onChange={(e) => {
-          setLimit(Number(e.target.value));
-          setPage(1);
-        }}
-        className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[12px] text-slate-700 transition focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-      >
-        <option value={10}>10</option>
-        <option value={20}>20</option>
-        <option value={50}>50</option>
-        <option value={100}>100</option>
-      </select>
-    </label>
-  </div>
+          <label className="flex items-center gap-1.5">
+            <span className="text-slate-500">Rows:</span>
+            <select
+              value={limit}
+              onChange={(e) => {
+                setLimit(Number(e.target.value));
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-[12px] text-slate-700 transition focus:border-[#2563eb] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value={10}>10</option>
+              <option value={20}>20</option>
+              <option value={50}>50</option>
+              <option value={100}>100</option>
+            </select>
+          </label>
+        </div>
 
-  {/* Right: page controls */}
-  <div className="flex items-center gap-1">
-    <button
-      type="button"
-      onClick={() => setPage((p) => Math.max(1, p - 1))}
-      disabled={page <= 1 || loading}
-      className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-      </svg>
-      Prev
-    </button>
-
-    {Array.from({ length: totalPages }, (_, i) => i + 1)
-      .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
-      .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
-        if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
-        acc.push(p);
-        return acc;
-      }, [])
-      .map((item, idx) =>
-        item === "ellipsis" ? (
-          <span key={`e-${idx}`} className="px-2 text-slate-400">…</span>
-        ) : (
+        {/* Right: page controls */}
+        <div className="flex items-center gap-1">
           <button
-            key={item}
             type="button"
-            onClick={() => setPage(item)}
-            disabled={loading}
-            className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2.5 font-medium transition-colors ${
-              item === page
-                ? "border-[#2563eb] bg-[#2563eb] text-white shadow-sm shadow-blue-500/30"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {item}
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M15 19l-7-7 7-7"
+              />
+            </svg>
+            Prev
           </button>
-        )
-      )}
 
-    <button
-      type="button"
-      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-      disabled={page >= totalPages || loading}
-      className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-    >
-      Next
-      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-      </svg>
-    </button>
-  </div>
-</div>
+          {Array.from({ length: totalPages }, (_, i) => i + 1)
+            .filter(
+              (p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1,
+            )
+            .reduce<(number | "ellipsis")[]>((acc, p, idx, arr) => {
+              if (idx > 0 && p - arr[idx - 1] > 1) acc.push("ellipsis");
+              acc.push(p);
+              return acc;
+            }, [])
+            .map((item, idx) =>
+              item === "ellipsis" ? (
+                <span key={`e-${idx}`} className="px-2 text-slate-400">
+                  …
+                </span>
+              ) : (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setPage(item)}
+                  disabled={loading}
+                  className={`inline-flex h-8 min-w-[32px] items-center justify-center rounded-md border px-2.5 font-medium transition-colors ${
+                    item === page
+                      ? "border-[#2563eb] bg-[#2563eb] text-white shadow-sm shadow-blue-500/30"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  {item}
+                </button>
+              ),
+            )}
+
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            disabled={page >= totalPages || loading}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Next
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M9 5l7 7-7 7"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
 
       {/* Items Table */}
       <div className="overflow-x-auto border border-slate-200">
@@ -344,14 +419,18 @@ export default function ListItemsPage() {
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
               <th className="w-12 border-r border-slate-200 px-3 py-3 text-center" />
-              <th className="border-r border-slate-200 px-3 py-3">MODEL NAME</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                MODEL NAME
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">ITEM TYPE</th>
               <th className="border-r border-slate-200 px-3 py-3">ITEM SIZE</th>
               <th className="border-r border-slate-200 px-3 py-3">IN STOCK</th>
               <th className="border-r border-slate-200 px-3 py-3">
                 WHOLE SALE PRICE
               </th>
-              <th className="border-r border-slate-200 px-3 py-3">SALES PRICE</th>
+              <th className="border-r border-slate-200 px-3 py-3">
+                SALES PRICE
+              </th>
               <th className="border-r border-slate-200 px-3 py-3">CATEGORY</th>
               <th className="w-20 px-3 py-3 text-center">DELETE</th>
             </tr>
@@ -359,13 +438,19 @@ export default function ListItemsPage() {
           <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
             {loading ? (
               <tr>
-                <td colSpan={9} className="py-10 text-center text-sm text-slate-500">
+                <td
+                  colSpan={9}
+                  className="py-10 text-center text-sm text-slate-500"
+                >
                   Loading items...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-8 text-center text-sm text-slate-500">
+                <td
+                  colSpan={9}
+                  className="py-8 text-center text-sm text-slate-500"
+                >
                   No items found.
                 </td>
               </tr>
@@ -412,19 +497,31 @@ export default function ListItemsPage() {
                       title={`Opening: ${row.openingStock ?? 0} | Purchased: ${row.purchasedQty ?? 0} | Pur. Return: ${row.purchaseReturnQty ?? 0} | Sold: ${row.soldQty ?? 0} | Sale Return: ${row.salesReturnQty ?? 0}`}
                     >
                       {(() => {
-                        const qty = row.availableQuantity ?? row.openingStock ?? 0;
+                        const g = row.godownStock ?? 0;
+                        const s = row.shopStock ?? 0;
+                        const qty = row.availableQuantity ?? g + s;
                         const badgeClass =
                           qty > 0
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                             : qty < 0
                               ? "border-rose-200 bg-rose-50 text-rose-700"
-                              : "border-slate-200 bg-slate-100 text-slate-600";
+                              : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200";
                         return (
-                          <span
-                            className={`inline-flex min-w-[36px] items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTransferQty(0);
+                              setTransferError(null);
+                              setStockModal(row);
+                            }}
+                            title="Click to manage Godown / Shop stock"
+                            className={`inline-flex min-w-[36px] cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${badgeClass}`}
                           >
                             {qty}
-                          </span>
+                            <span className="font-normal text-[9px] text-slate-500">
+                              (G{g}/S{s})
+                            </span>
+                          </button>
                         );
                       })()}
                     </td>
@@ -505,6 +602,98 @@ export default function ListItemsPage() {
           </button>
         </div>
       </div>
+      {stockModal && (
+        <div
+          onClick={() => setStockModal(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[420px] rounded-lg bg-white shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+              <h2 className="text-[15px] font-bold text-slate-900">
+                Manage Stock
+              </h2>
+              <button
+                type="button"
+                onClick={() => setStockModal(null)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <div className="px-5 py-4">
+              <p className="mb-3 text-[12px] font-semibold uppercase text-slate-700">
+                {stockModal.name}
+              </p>
+
+              {/* Two sections: G and S */}
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-blue-600">
+                    G — Godown
+                  </div>
+                  <div className="mt-1 text-2xl font-bold text-blue-700">
+                    {stockModal.godownStock ?? 0}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-center">
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">
+                    S — Shop
+                  </div>
+                  <div className="mt-1 text-2xl font-bold text-emerald-700">
+                    {stockModal.shopStock ?? 0}
+                  </div>
+                </div>
+              </div>
+
+              {/* Move G → S */}
+              <label className="mb-1 block text-[11px] font-semibold uppercase text-slate-600">
+                Move from Godown → Shop
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={stockModal.godownStock ?? 0}
+                  value={transferQty || ""}
+                  onChange={(e) => setTransferQty(Number(e.target.value))}
+                  placeholder="Qty"
+                  className="h-9 flex-1 rounded border border-slate-200 px-3 text-[13px] focus:border-[#2563eb] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleTransfer}
+                  disabled={transferring}
+                  className="h-9 rounded bg-[#2563eb] px-4 text-[12px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {transferring ? "Moving..." : "Move"}
+                </button>
+              </div>
+
+              {transferError && (
+                <p className="mt-2 text-[11px] font-medium text-red-600">
+                  {transferError}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
