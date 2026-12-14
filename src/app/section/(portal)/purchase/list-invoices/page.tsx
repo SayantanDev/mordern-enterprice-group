@@ -33,6 +33,9 @@ function formatDateYMD(iso?: string): string {
 
 export default function ListPurchaseInvoicesPage() {
   const [searchQuery, setSearchQuery] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState<
+    "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE"
+  >("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [total, setTotal] = useState(0);
@@ -262,10 +265,26 @@ export default function ListPurchaseInvoicesPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex justify-start"
+        className="mb-5 flex flex-wrap items-center justify-start gap-3"
       >
-
         <SearchInput value={searchQuery} onChange={setSearchQuery} />
+
+        <select
+          value={paymentFilter}
+          onChange={(e) =>
+            setPaymentFilter(
+              e.target.value as "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE"
+            )
+          }
+          aria-label="Filter by payment status"
+          className="input-premium min-w-[160px] font-medium text-slate-700"
+        >
+          <option value="">ALL PAYMENTS</option>
+          <option value="DUE">PAYMENT DUE</option>
+          <option value="UNPAID">UNPAID</option>
+          <option value="PARTIAL PAID">PARTIAL PAID</option>
+          <option value="PAID">PAID</option>
+        </select>
       </form>
 
       {error && (
@@ -387,14 +406,30 @@ export default function ListPurchaseInvoicesPage() {
                   Loading purchase invoices...
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td colSpan={10} className="py-8 text-center text-sm text-slate-500">
-                  No purchase invoices found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((inv) => {
+            ) : (() => {
+              const displayedRows = rows.filter((inv) => {
+                if (!paymentFilter) return true;
+                const totalAmt = Number(inv.grandTotal ?? 0);
+                const dueAmt = Number(inv.dueAmount ?? 0);
+                const statusLabel =
+                  dueAmt <= 0
+                    ? "PAID"
+                    : dueAmt >= totalAmt
+                      ? "UNPAID"
+                      : "PARTIAL PAID";
+                if (paymentFilter === "DUE") return statusLabel !== "PAID";
+                return statusLabel === paymentFilter;
+              });
+              if (displayedRows.length === 0) {
+                return (
+                  <tr>
+                    <td colSpan={10} className="py-8 text-center text-sm text-slate-500">
+                      No purchase invoices found.
+                    </td>
+                  </tr>
+                );
+              }
+              return displayedRows.map((inv) => {
                 const rowId = String(inv._id ?? inv.id ?? "");
                 const supObj =
                   typeof inv.supplier === "object" && inv.supplier
@@ -502,8 +537,8 @@ export default function ListPurchaseInvoicesPage() {
                     </td>
                   </tr>
                 );
-              })
-            )}
+              });
+            })()}
           </tbody>
         </table>
       </div>

@@ -127,11 +127,6 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
       heading: "EXPENSES",
       items: [
         {
-          label: "Add Expense",
-          href: "/section/expenses/add-expense",
-          apiEndpoint: "/api/expenses",
-        },
-        {
           label: "List Expense",
           href: "/section/expenses/list-expense",
           apiEndpoint: "/section/expenses/list-expenses",

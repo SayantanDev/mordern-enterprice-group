@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
@@ -42,6 +42,8 @@ export default function ListItemsPage() {
   const [draftShop, setDraftShop] = useState(0);
   const [transferring, setTransferring] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferSaved, setTransferSaved] = useState(false);
+  const saveTimerRef = useRef<number | null>(null);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
@@ -129,6 +131,10 @@ export default function ListItemsPage() {
   }
 
   function openStockSplitModal(row: ItemRow) {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     const totalAvail = Math.max(
       0,
       row.availableQuantity ?? (row.godownStock ?? 0) + (row.shopStock ?? 0),
@@ -138,7 +144,42 @@ export default function ListItemsPage() {
     setDraftGodown(g);
     setDraftShop(s);
     setTransferError(null);
+    setTransferSaved(false);
     setStockModal(row);
+  }
+
+  function scheduleAutoSave(itemId: number, nextShop: number, nextGodown: number) {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    setTransferSaved(false);
+    setRows((prev) =>
+      prev.map((r) =>
+        r._id === itemId ? { ...r, shopStock: nextShop, godownStock: nextGodown } : r,
+      ),
+    );
+    saveTimerRef.current = window.setTimeout(async () => {
+      setTransferring(true);
+      setTransferError(null);
+      try {
+        const res = await fetch(`/api/items/${itemId}/transfer`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...getClientAuthHeaders(),
+          },
+          body: JSON.stringify({ shopStock: nextShop }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) throw new Error(json?.error || "Stock update failed");
+        setTransferSaved(true);
+      } catch (err) {
+        setTransferError(err instanceof Error ? err.message : "Stock update failed");
+        fetchItems();
+      } finally {
+        setTransferring(false);
+      }
+    }, 200);
   }
 
   function updateGodownSplit(nextG: number) {
@@ -149,9 +190,11 @@ export default function ListItemsPage() {
         (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
     );
     const clampedG = Math.min(Math.max(0, roundStock(nextG)), totalAvail);
+    const nextS = roundStock(totalAvail - clampedG);
     setDraftGodown(clampedG);
-    setDraftShop(roundStock(totalAvail - clampedG));
+    setDraftShop(nextS);
     setTransferError(null);
+    scheduleAutoSave(stockModal._id, nextS, clampedG);
   }
 
   function updateShopSplit(nextS: number) {
@@ -162,33 +205,11 @@ export default function ListItemsPage() {
         (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
     );
     const clampedS = Math.min(Math.max(0, roundStock(nextS)), totalAvail);
+    const nextG = roundStock(totalAvail - clampedS);
     setDraftShop(clampedS);
-    setDraftGodown(roundStock(totalAvail - clampedS));
+    setDraftGodown(nextG);
     setTransferError(null);
-  }
-
-  async function handleTransfer() {
-    if (!stockModal) return;
-    setTransferring(true);
-    setTransferError(null);
-    try {
-      const res = await fetch(`/api/items/${stockModal._id}/transfer`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...getClientAuthHeaders(),
-        },
-        body: JSON.stringify({ shopStock: draftShop }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(json?.error || "Stock update failed");
-      setStockModal(null);
-      fetchItems();
-    } catch (err) {
-      setTransferError(err instanceof Error ? err.message : "Stock update failed");
-    } finally {
-      setTransferring(false);
-    }
+    scheduleAutoSave(stockModal._id, clampedS, nextG);
   }
 
   async function handleDownload() {
@@ -696,7 +717,7 @@ export default function ListItemsPage() {
                       <div className="mt-2 flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          disabled={draftGodown <= 0 || transferring}
+                          disabled={draftGodown <= 0}
                           onClick={() => updateGodownSplit(draftGodown - 1)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded border border-blue-300 bg-white text-base font-bold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -715,7 +736,7 @@ export default function ListItemsPage() {
                         />
                         <button
                           type="button"
-                          disabled={draftGodown >= totalAvail || transferring}
+                          disabled={draftGodown >= totalAvail}
                           onClick={() => updateGodownSplit(draftGodown + 1)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded border border-blue-300 bg-white text-base font-bold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -731,7 +752,7 @@ export default function ListItemsPage() {
                       <div className="mt-2 flex items-center justify-center gap-1.5">
                         <button
                           type="button"
-                          disabled={draftShop <= 0 || transferring}
+                          disabled={draftShop <= 0}
                           onClick={() => updateShopSplit(draftShop - 1)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded border border-emerald-300 bg-white text-base font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -750,7 +771,7 @@ export default function ListItemsPage() {
                         />
                         <button
                           type="button"
-                          disabled={draftShop >= totalAvail || transferring}
+                          disabled={draftShop >= totalAvail}
                           onClick={() => updateShopSplit(draftShop + 1)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded border border-emerald-300 bg-white text-base font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
@@ -762,29 +783,19 @@ export default function ListItemsPage() {
                 );
               })()}
 
-              {transferError && (
-                <p className="mb-3 text-[11px] font-medium text-red-600">
+              {transferError ? (
+                <p className="text-[11px] font-medium text-red-600">
                   {transferError}
                 </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStockModal(null)}
-                  className="h-9 rounded border border-slate-200 bg-white px-4 text-[12px] font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleTransfer}
-                  disabled={transferring}
-                  className="h-9 rounded bg-[#2563eb] px-5 text-[12px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {transferring ? "Saving..." : "Save"}
-                </button>
-              </div>
+              ) : transferring ? (
+                <p className="text-right text-[11px] font-medium text-slate-500">
+                  Saving...
+                </p>
+              ) : transferSaved ? (
+                <p className="text-right text-[11px] font-medium text-emerald-600">
+                  Saved
+                </p>
+              ) : null}
             </div>
           </div>
         </div>
