@@ -111,7 +111,7 @@ const userSchema = new Schema<IUser, UserModelType, IUserMethods>({
 });
 base(userSchema);
 userSchema.methods.setPassword = async function (pw: string) {
-  this.passwordHash = await bcrypt.hash(pw, 10);
+  this.passwordHash = await bcrypt.hash(pw, 12);
   this.mustResetPassword = false;
 };
 userSchema.methods.checkPassword = async function (pw: string) {

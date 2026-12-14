@@ -89,8 +89,88 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#f4f6f9] px-4 py-12 text-slate-900">
-      <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f8fafc] px-4 py-12 text-slate-900">
+      {/* Subtle ambient glow + tiled ERP icon watermark pattern */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle at 18% 20%, rgba(245, 158, 11, 0.08), transparent 42%), radial-gradient(circle at 82% 80%, rgba(99, 102, 241, 0.08), transparent 45%)",
+        }}
+      />
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full text-slate-900/[0.045]"
+      >
+        <defs>
+          <pattern
+            id="erp-bg-pattern"
+            width="240"
+            height="240"
+            patternUnits="userSpaceOnUse"
+          >
+            {/* Briefcase */}
+            <g transform="translate(24,24) rotate(-8)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="7" width="20" height="14" rx="2" />
+              <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+              <path d="M2 12h20" />
+            </g>
+            {/* Bar Chart */}
+            <g transform="translate(104,28) rotate(6)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 3v18h18" />
+              <rect x="7" y="11" width="3" height="7" />
+              <rect x="12" y="7" width="3" height="11" />
+              <rect x="17" y="13" width="3" height="5" />
+            </g>
+            {/* Invoice / Document */}
+            <g transform="translate(184,22) rotate(-6)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <path d="M14 2v6h6" />
+              <path d="M8 13h8" />
+              <path d="M8 17h5" />
+            </g>
+            {/* Calculator */}
+            <g transform="translate(56,104) rotate(8)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="4" y="2" width="16" height="20" rx="2" />
+              <line x1="8" y1="6" x2="16" y2="6" />
+              <line x1="8" y1="11" x2="8" y2="11" />
+              <line x1="12" y1="11" x2="12" y2="11" />
+              <line x1="16" y1="11" x2="16" y2="11" />
+              <line x1="8" y1="15" x2="8" y2="15" />
+              <line x1="12" y1="15" x2="12" y2="15" />
+              <line x1="16" y1="15" x2="16" y2="15" />
+            </g>
+            {/* Pie Chart */}
+            <g transform="translate(144,108) rotate(-10)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+              <path d="M22 12A10 10 0 0 0 12 2v10z" />
+            </g>
+            {/* Currency / Ledger */}
+            <g transform="translate(26,184) rotate(5)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M6 12h.01M18 12h.01" />
+            </g>
+            {/* Laptop / Portal */}
+            <g transform="translate(116,182) rotate(-5)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="12" rx="2" />
+              <path d="M2 20h20" />
+            </g>
+            {/* Layers / Glass Stack */}
+            <g transform="translate(190,180) rotate(9)" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+              <polyline points="2 12 12 17 22 12" />
+              <polyline points="2 17 12 22 22 17" />
+            </g>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#erp-bg-pattern)" />
+      </svg>
+
+      <div className="relative z-10 w-full max-w-md overflow-hidden rounded-lg border border-slate-200/90 bg-white/95 shadow-xl shadow-slate-900/5 backdrop-blur-sm">
+        <div className="h-1 w-full bg-gradient-to-r from-amber-500 to-red-600" />
+        <div className="p-8">
         {/* Header / Brand */}
         <div className="mb-7 flex flex-col items-center text-center">
           <BrandLogo size="lg" />
@@ -176,6 +256,7 @@ export default function LoginPage() {
             {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
+        </div>
       </div>
     </div>
   );

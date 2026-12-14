@@ -28,8 +28,8 @@ export async function login(ctx: ApiContext) {
   }
   if (!user.isActive) throw new HttpError(403, 'Account is deactivated');
 
-  const expiresIn = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '12h';
-  const maxAgeSeconds = rememberMe ? 7 * 24 * 60 * 60 : 12 * 60 * 60;
+  const expiresIn = rememberMe ? '7d' : process.env.JWT_EXPIRES_IN || '24h';
+  const maxAgeSeconds = rememberMe ? 7 * 24 * 60 * 60 : 24 * 60 * 60;
   const token = sign(user, expiresIn);
 
   const res = NextResponse.json({ token, user, message: `WELCOME ${user.fullName}` });

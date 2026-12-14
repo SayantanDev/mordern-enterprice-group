@@ -11,7 +11,7 @@ export const sign = (user: { _id: number; role: string }, expiresIn?: string): s
   jwt.sign(
     { sub: user._id, role: user.role },
     SECRET(),
-    { expiresIn: (expiresIn || process.env.JWT_EXPIRES_IN || '12h') as SignOptions['expiresIn'] }
+    { expiresIn: (expiresIn || process.env.JWT_EXPIRES_IN || '24h') as SignOptions['expiresIn'] }
   );
 
 export async function authenticate(req: NextRequest): Promise<UserDocument> {
@@ -54,3 +54,4 @@ export function requireAdmin(user: UserDocument): void {
     throw new HttpError(403, 'Admin only');
   }
 }
+
