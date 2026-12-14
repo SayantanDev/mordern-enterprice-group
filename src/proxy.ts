@@ -42,7 +42,11 @@ export function proxy(request: NextRequest) {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL(DASHBOARD_PATH, request.url));
     }
-    return NextResponse.next();
+    const res = NextResponse.next();
+    if (token) {
+      res.cookies.set('meg_token', '', { path: '/', maxAge: 0 });
+    }
+    return res;
   }
 
   // Any other /section/* route requires authentication

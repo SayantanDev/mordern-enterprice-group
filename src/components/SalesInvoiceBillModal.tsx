@@ -38,6 +38,7 @@ interface BillInvoice {
 interface CompanyInfo {
   name?: string;
   address?: string;
+  state?: string;
   mobile?: string;
   phone?: string;
   email?: string;
@@ -178,10 +179,11 @@ export default function SalesInvoiceBillModal({
 
         if (!active) return;
         setInvoice(invJson);
-        if (compJson && (compJson.name || compJson.address || compJson.gstin)) {
+        if (compJson && (compJson.name || compJson.address || compJson.gstin || compJson.state)) {
           setCompany((prev) => ({
             name: compJson.name || prev.name,
             address: compJson.address || prev.address,
+            state: compJson.state || prev.state,
             phone: compJson.mobile || compJson.phone || prev.phone,
             email: compJson.email || prev.email,
             gstin: compJson.gstin || prev.gstin,
@@ -378,6 +380,11 @@ export default function SalesInvoiceBillModal({
                     {company.address && (
                       <p className="mt-0.5 text-[10px] uppercase">
                         {company.address}
+                      </p>
+                    )}
+                    {company.state && (
+                      <p className="mt-0.5 text-[10px] uppercase">
+                        State : {company.state}
                       </p>
                     )}
                     <p className="mt-0.5 text-[10px]">

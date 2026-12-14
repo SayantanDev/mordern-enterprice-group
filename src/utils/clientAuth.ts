@@ -35,13 +35,28 @@ export function clearClientSession(): void {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   for (const key of LEGACY_KEYS) localStorage.removeItem(key);
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.toLowerCase().includes('token') || key.toLowerCase().includes('auth')) {
+        localStorage.removeItem(key);
+      }
+    }
+    sessionStorage.clear();
+  } catch {
+    // ignore storage access failure
+  }
   document.cookie = 'meg_demo_auth=; path=/; max-age=0';
+  document.cookie = 'meg_token=; path=/; max-age=0';
 }
 
 export async function logoutClient(): Promise<void> {
   clearClientSession();
   try {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+    });
   } catch {
     // ignore network failure during logout cleanup
   }

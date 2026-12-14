@@ -157,6 +157,7 @@ export default function ListSalesQuotationPage() {
   const [companyInfo, setCompanyInfo] = useState<{
     name?: string;
     address?: string;
+    state?: string;
     phone?: string;
     email?: string;
     gstin?: string;
@@ -190,6 +191,7 @@ export default function ListSalesQuotationPage() {
         setCompanyInfo((prev) => ({
           name: c.name || prev.name,
           address: c.address || prev.address,
+          state: c.state || prev.state,
           phone: c.phone || c.mobile || prev.phone,
           email: c.email || prev.email,
           gstin: c.gstin || prev.gstin,
@@ -988,6 +990,11 @@ export default function ListSalesQuotationPage() {
                       {companyInfo.address && (
                         <p className="text-[11px] uppercase">
                           {companyInfo.address}
+                        </p>
+                      )}
+                      {companyInfo.state && (
+                        <p className="text-[11px] uppercase">
+                          State : {companyInfo.state}
                         </p>
                       )}
                       <p className="text-[11px]">

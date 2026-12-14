@@ -19,6 +19,7 @@ export interface MoneyReceiptPrintData {
 interface CompanyInfo {
   name?: string;
   address?: string;
+  state?: string;
   phone?: string;
   email?: string;
   gstin?: string;
@@ -106,6 +107,7 @@ export default function MoneyReceiptPrintModal({
         setCompany((prev) => ({
           name: compJson.name || prev.name,
           address: compJson.address || prev.address,
+          state: compJson.state || prev.state,
           phone: compJson.mobile || compJson.phone || prev.phone,
           email: compJson.email || prev.email,
           gstin: compJson.gstin || prev.gstin,
@@ -196,6 +198,9 @@ export default function MoneyReceiptPrintModal({
                   </div>
                   {company.address && (
                     <div className="text-[10px] uppercase">{company.address}</div>
+                  )}
+                  {company.state && (
+                    <div className="text-[10px] uppercase">State : {company.state}</div>
                   )}
                   {company.phone && (
                     <div className="text-[10px]">Phone No : {company.phone}</div>

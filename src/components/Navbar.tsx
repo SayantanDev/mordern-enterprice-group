@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import BrandLogo from "./BrandLogo";
@@ -115,6 +116,10 @@ export default function Navbar({
   const [pwOpen, setPwOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const [pwMessage, setPwMessage] = useState<string | null>(null);
   const [pwSaving, setPwSaving] = useState(false);
@@ -153,12 +158,32 @@ export default function Navbar({
     return () => document.removeEventListener("mousedown", handleOutsideClick);
   }, []);
 
+  function closePwModal() {
+    setPwOpen(false);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowCurrentPw(false);
+    setShowNewPw(false);
+    setShowConfirmPw(false);
+    setPwError(null);
+    setPwMessage(null);
+  }
+
   async function handleChangePassword(e: React.FormEvent) {
     e.preventDefault();
     setPwError(null);
     setPwMessage(null);
+    if (!currentPassword) {
+      setPwError("Please enter your current password.");
+      return;
+    }
     if (newPassword.length < 6) {
       setPwError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError("New password and confirm password do not match.");
       return;
     }
     setPwSaving(true);
@@ -171,14 +196,17 @@ export default function Navbar({
         },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
-      const json = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(json.message || "Failed to change password");
+      const json = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(json.error || json.message || "Failed to change password");
       setPwMessage("Password updated successfully.");
       setCurrentPassword("");
       setNewPassword("");
+      setConfirmPassword("");
       setTimeout(() => {
-        setPwOpen(false);
-        setPwMessage(null);
+        closePwModal();
       }, 1200);
     } catch (err) {
       setPwError(err instanceof Error ? err.message : "Failed to change password");
@@ -391,7 +419,10 @@ export default function Navbar({
                 </button>
                 <button
                   type="button"
-                  onClick={logout}
+                  onClick={() => {
+                    setProfileOpen(false);
+                    void logout();
+                  }}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-red-600 transition-colors hover:bg-red-50"
                 >
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
@@ -489,81 +520,187 @@ export default function Navbar({
                 </div>
               );
             })}
+            <div className="mt-1 flex items-center gap-2 border-t border-slate-100 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setPwOpen(true);
+                }}
+                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Change Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  void logout();
+                }}
+                className="flex-1 rounded-lg bg-red-50 px-3 py-2 text-center text-xs font-semibold text-red-600 hover:bg-red-100"
+              >
+                Logout
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Change Password Modal */}
-      {pwOpen && (
-        <div
-          onClick={() => setPwOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
+      {pwOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={closePwModal}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]"
+          >
           <div
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-2xl"
+            aria-labelledby="change-pw-title"
+            className="w-full max-w-md rounded-none border border-slate-200 bg-white shadow-2xl"
           >
-            <h2 className="text-base font-bold text-slate-900">Change Password</h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Update password for @{user?.username}
-            </p>
+            {/* Top accent bar */}
+            <div className="h-1 w-full bg-gradient-to-r from-amber-500 to-red-600" />
 
-            {pwError && (
-              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                {pwError}
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded bg-slate-900 text-amber-400">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                </div>
+                <div>
+                  <h2 id="change-pw-title" className="text-base font-bold text-slate-900">
+                    Change Password
+                  </h2>
+                  <p className="text-[11.5px] font-medium text-slate-500">
+                    @{user?.username || "-"} · {user?.role || "USER"}
+                  </p>
+                </div>
               </div>
-            )}
-            {pwMessage && (
-              <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
-                {pwMessage}
-              </div>
-            )}
+              <button
+                type="button"
+                onClick={closePwModal}
+                aria-label="Close modal"
+                className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
 
-            <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Current Password
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="input-premium w-full"
-                />
+            <form onSubmit={handleChangePassword} className="px-6 py-5">
+              {pwError && (
+                <div className="mb-4 rounded border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                  {pwError}
+                </div>
+              )}
+              {pwMessage && (
+                <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-700">
+                  {pwMessage}
+                </div>
+              )}
+
+              <div className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    Current Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showCurrentPw ? "text" : "password"}
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Enter current password"
+                      autoComplete="current-password"
+                      className="h-10 w-full rounded border border-slate-200 bg-white py-2 pr-14 pl-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPw((p) => !p)}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      {showCurrentPw ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    New Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPw ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      autoComplete="new-password"
+                      className="h-10 w-full rounded border border-slate-200 bg-white py-2 pr-14 pl-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/15"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPw((p) => !p)}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      {showNewPw ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wide text-slate-600">
+                    Confirm New Password <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showConfirmPw ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter new password"
+                      autoComplete="new-password"
+                      className={`h-10 w-full rounded border bg-white py-2 pr-14 pl-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${
+                        confirmPassword && confirmPassword !== newPassword
+                          ? "border-red-300 focus:border-red-500 focus:ring-red-500/15"
+                          : "border-slate-200 focus:border-amber-500 focus:ring-amber-500/15"
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPw((p) => !p)}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                    >
+                      {showConfirmPw ? "Hide" : "Show"}
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  New Password
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="input-premium w-full"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
+
+              <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
                 <button
                   type="button"
-                  onClick={() => setPwOpen(false)}
-                  className="rounded-lg border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={closePwModal}
+                  className="h-9 rounded border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={pwSaving}
-                  className="btn-add"
+                  className="btn-add h-9 px-5"
                 >
-                  {pwSaving ? "Saving..." : "Save Password"}
+                  {pwSaving ? "Updating..." : "Update Password"}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </header>
   );
 }

@@ -4,6 +4,12 @@ import { AUTH_COOKIE_NAME, sign } from '@/middleware/auth';
 import { bad, escapeRx, HttpError } from '@/utils/http';
 import type { ApiContext } from '@/utils/route';
 
+function isHttpsRequest(ctx: ApiContext): boolean {
+  const proto = ctx.req.headers.get('x-forwarded-proto');
+  if (proto) return proto.split(',')[0].trim() === 'https';
+  return ctx.req.nextUrl?.protocol === 'https:';
+}
+
 export async function login(ctx: ApiContext) {
   const { username, password, rememberMe } = (ctx.body || {}) as {
     username?: string;
@@ -31,20 +37,22 @@ export async function login(ctx: ApiContext) {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isHttpsRequest(ctx),
     maxAge: maxAgeSeconds,
   });
   return res;
 }
 
-export async function logout() {
+export async function logout(ctx: ApiContext) {
   const res = NextResponse.json({ ok: true, message: 'Logged out' });
+  res.cookies.delete(AUTH_COOKIE_NAME);
   res.cookies.set(AUTH_COOKIE_NAME, '', {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isHttpsRequest(ctx),
     maxAge: 0,
+    expires: new Date(0),
   });
   return res;
 }

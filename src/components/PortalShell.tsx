@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Navbar from "./Navbar";
@@ -32,6 +32,7 @@ export default function PortalShell({
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const loggingOutRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -57,10 +58,12 @@ export default function PortalShell({
   }, []);
 
   const logout = useCallback(async () => {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
     setUser(null);
     await logoutClient();
-    router.replace("/section/login");
-  }, [router]);
+    window.location.replace("/");
+  }, []);
 
   const refreshUser = useCallback(async () => {
     const token = getClientToken();

@@ -55,6 +55,12 @@ export function withApi<P extends Record<string, string> = Record<string, string
       const query = parseQuery(req);
       const body = await parseBody(req);
 
+      if (!req.headers.get('x-idempotency-key')?.trim()) {
+        const result = await handler({ req, user, params, query, body });
+        if (result instanceof NextResponse) return result;
+        return NextResponse.json(result, { status });
+      }
+
       return await runWithIdempotency(req, user?._id, async () => {
         const result = await handler({ req, user, params, query, body });
         if (result instanceof NextResponse) {

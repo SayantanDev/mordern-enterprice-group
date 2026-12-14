@@ -36,7 +36,7 @@ export default function LoginPage() {
       .then((user) => {
         if (!active) return;
         setClientSession(token, user);
-        router.replace(getDefaultLandingPath(user));
+        window.location.replace(getDefaultLandingPath(user));
       })
       .catch(() => {
         if (active) clearClientSession();
@@ -80,7 +80,7 @@ export default function LoginPage() {
       }
 
       setClientSession(data.token, data.user);
-      router.replace(getDefaultLandingPath(data.user));
+      window.location.replace(getDefaultLandingPath(data.user));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid username or password.");
     } finally {

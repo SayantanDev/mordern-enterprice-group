@@ -50,6 +50,19 @@ export default function ListPurchaseInvoicesPage() {
     null
   );
   const [billLoading, setBillLoading] = useState(false);
+  const [companyInfo, setCompanyInfo] = useState<{
+    name?: string;
+    address?: string;
+    state?: string;
+    phone?: string;
+    email?: string;
+    gstin?: string;
+  }>({
+    name: "MODERN ENTERPRISE",
+    address: "OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01",
+    phone: "8436692777",
+    email: "MODERNENTERPRISESLG@GMAIL.COM",
+  });
 
   // Pay Now Modal
   const [payTarget, setPayTarget] = useState<{
@@ -75,12 +88,27 @@ export default function ListPurchaseInvoicesPage() {
   async function openBillModal(id: string) {
     setBillLoading(true);
     try {
-      const res = await fetch(`/api/purchase-invoices/${id}?populate=1`, {
-        headers: getClientAuthHeaders(),
-      });
+      const headers = getClientAuthHeaders();
+      const [res, compRes] = await Promise.all([
+        fetch(`/api/purchase-invoices/${id}?populate=1`, { headers }),
+        fetch("/api/company", { headers }),
+      ]);
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || "Failed to load bill");
       setBillInvoice(json);
+      if (compRes.ok) {
+        const c = await compRes.json();
+        if (c) {
+          setCompanyInfo((prev) => ({
+            name: c.name || prev.name,
+            address: c.address || prev.address,
+            state: c.state || prev.state,
+            phone: c.phone || c.mobile || prev.phone,
+            email: c.email || prev.email,
+            gstin: c.gstin || prev.gstin,
+          }));
+        }
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Failed to load bill");
     } finally {
@@ -718,14 +746,23 @@ export default function ListPurchaseInvoicesPage() {
                   <BrandLogo size="md" />
                   <div className="flex-1 text-center">
                     <h3 className="text-lg font-bold uppercase tracking-wide">
-                      MODERN ENTERPRISE
+                      {companyInfo.name}
                     </h3>
+                    {companyInfo.address && (
+                      <p className="text-[11px] uppercase">{companyInfo.address}</p>
+                    )}
+                    {companyInfo.state && (
+                      <p className="text-[11px] uppercase">State : {companyInfo.state}</p>
+                    )}
                     <p className="text-[11px]">
-                      OPP HOTEL DOLLY INN BIDHAN ROAD, SILIGURI-01
+                      {companyInfo.phone ? `Phone No : ${companyInfo.phone}` : ""}{" "}
+                      {companyInfo.email ? `Email : ${companyInfo.email}` : ""}
                     </p>
-                    <p className="text-[11px]">
-                      Phone No : 8436692777 &nbsp; Email : MODERNENTERPRISESLG@GMAIL.COM
-                    </p>
+                    {companyInfo.gstin && (
+                      <p className="text-[11px] font-semibold uppercase">
+                        GSTIN : {companyInfo.gstin}
+                      </p>
+                    )}
                   </div>
                 </div>
 
