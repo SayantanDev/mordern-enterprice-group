@@ -37,7 +37,10 @@ async function syncShopStock(
   const ids = new Set<number>([...beforeMap.keys(), ...afterMap.keys()]);
   for (const id of ids) {
     const delta = (afterMap.get(id) || 0) - (beforeMap.get(id) || 0); // extra units now pulled from shop
-    if (delta !== 0) await M.Item.updateOne({ _id: id }, { $inc: { shopStock: -delta } });
+    if (delta !== 0) {
+      await M.Item.updateOne({ _id: id }, { $inc: { shopStock: -delta } });
+      publishRealtime({ collection: 'items', id, action: 'update' });
+    }
   }
 }
 const baseInvoices = crud(M.SalesInvoice, {

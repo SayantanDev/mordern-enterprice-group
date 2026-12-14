@@ -211,8 +211,12 @@ function AddOrEditSalesQuotationContent() {
         setExtraCharge(Number(json.extraCharge) || 0);
 
         const mappedLines: QuotationLine[] = Array.isArray(json.items)
-          ? json.items.map((it: Record<string, unknown>) =>
-              calcLine(
+          ? json.items.map((it: Record<string, unknown>) => {
+              const rawQty = Number(it.quantity) || 0;
+              let fg = Number(it.fromGodown) || 0;
+              let fs = Number(it.fromShop) || 0;
+              if (!fg && !fs && rawQty > 0) fg = rawQty;
+              return calcLine(
                 {
                   item:
                     it.item && typeof it.item === "object"
@@ -226,17 +230,17 @@ function AddOrEditSalesQuotationContent() {
                   height: Number(it.height) || 0,
                   width: Number(it.width) || 0,
                   area: Number(it.area) || 0,
-                  fromGodown: Number(it.fromGodown) || 0,
-                  fromShop: Number(it.fromShop) || 0,
-                  quantity: Number(it.quantity) || 0,
+                  fromGodown: fg,
+                  fromShop: fs,
+                  quantity: fg + fs,
                   uom: String(it.uom || ""),
                   unitPrice: Number(it.unitPrice) || 0,
                   wholesalePrice: Number(it.wholesalePrice) || 0,
                   netPrice: Number(it.netPrice) || 0,
                 },
                 false,
-              ),
-            )
+              );
+            })
           : [];
         setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
       } catch (err) {
@@ -552,7 +556,9 @@ function AddOrEditSalesQuotationContent() {
             </thead>
             <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
               {lines.map((line, idx) => {
-                const matchedItem = catalogItems.find((c) => c.name === line.itemName);
+                const matchedItem = catalogItems.find(
+                  (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
+                );
                 const gAvail = matchedItem?.godownStock ?? 0;
                 const sAvail = matchedItem?.shopStock ?? 0;
                 const overG = line.fromGodown > gAvail;

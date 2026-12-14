@@ -133,21 +133,36 @@ async function itemAvailableQty(itemId: number): Promise<number> {
   return round2((Number(item.openingStock) || 0) + sq.r + bq.q - bq.r - sq.q);
 }
 
-// POST /api/items/:id/transfer   { qty }   moves stock Godown → Shop
+// POST /api/items/:id/transfer   { shopStock } or { qty }   updates Godown <-> Shop split
 export async function transferItemStock(ctx: ApiContext) {
   const id = Number(ctx.params.id);
-  const qty = round2(Number(ctx.body?.qty) || 0);
-  if (!(qty > 0)) throw bad('qty must be greater than 0');
-
   const item = await M.Item.findById(id);
   if (!item) throw notFound('Item');
 
   const available = await itemAvailableQty(id);
-  const shop = Math.max(0, Number((item as unknown as { shopStock?: number }).shopStock) || 0);
-  const godown = round2(Math.max(0, available) - shop);
-  if (qty > godown) throw bad(`Only ${godown} available in Godown`);
+  const totalAvail = Math.max(0, available);
+  const currentShop = Math.min(
+    Math.max(0, Number((item as unknown as { shopStock?: number }).shopStock) || 0),
+    totalAvail
+  );
 
-  (item as unknown as { shopStock: number }).shopStock = round2(shop + qty);
+  let nextShop: number;
+  if (ctx.body?.shopStock !== undefined) {
+    const requestedShop = round2(Number(ctx.body.shopStock) || 0);
+    if (requestedShop < 0 || requestedShop > totalAvail) {
+      throw bad(`Shop stock must be between 0 and ${totalAvail}`);
+    }
+    nextShop = requestedShop;
+  } else {
+    const qty = round2(Number(ctx.body?.qty) || 0);
+    if (qty === 0) throw bad('qty must be non-zero');
+    const godown = round2(totalAvail - currentShop);
+    if (qty > godown) throw bad(`Only ${godown} available in Godown`);
+    if (qty < -currentShop) throw bad(`Only ${currentShop} available in Shop`);
+    nextShop = round2(currentShop + qty);
+  }
+
+  (item as unknown as { shopStock: number }).shopStock = nextShop;
   await item.save();
 
   publishRealtime({

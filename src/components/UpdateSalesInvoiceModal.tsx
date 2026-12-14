@@ -19,6 +19,8 @@ interface CatalogItem {
   wholesalePrice?: number;
   openingStock?: number;
   availableQuantity?: number;
+  godownStock?: number;
+  shopStock?: number;
 }
 
 interface EditableLine {
@@ -30,6 +32,8 @@ interface EditableLine {
   height: number;
   width: number;
   area: number;
+  fromGodown: number;
+  fromShop: number;
   quantity: number;
   unitPrice: number;
   wholesalePrice: number;
@@ -55,10 +59,12 @@ function calcLine(line: EditableLine, recalcArea: boolean): EditableLine {
     recalcArea && height > 0 && width > 0
       ? round2((height * width) / 144)
       : Number(line.area) || 0;
-  const quantity = Number(line.quantity) || 0;
+  const fromGodown = Number(line.fromGodown) || 0;
+  const fromShop = Number(line.fromShop) || 0;
+  const quantity = fromGodown + fromShop;
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
-  return { ...line, height, width, area, quantity, unitPrice, netPrice };
+  return { ...line, height, width, area, fromGodown, fromShop, quantity, unitPrice, netPrice };
 }
 
 function emptyLine(): EditableLine {
@@ -69,7 +75,9 @@ function emptyLine(): EditableLine {
     height: 0,
     width: 0,
     area: 0,
-    quantity: 1,
+    fromGodown: 0,
+    fromShop: 0,
+    quantity: 0,
     unitPrice: 0,
     wholesalePrice: 0,
     netPrice: 0,
@@ -87,6 +95,9 @@ export default function UpdateSalesInvoiceModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [origStockByItem, setOrigStockByItem] = useState<
+    Record<number, { g: number; s: number }>
+  >({});
   const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<string | null>(null);
   const [externalUpdateAlert, setExternalUpdateAlert] = useState<string | null>(
     null,
@@ -137,7 +148,7 @@ export default function UpdateSalesInvoiceModal({
         const [invRes, itemsRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
           fetch(
-            "/api/items?limit=all&withStock=1&fields=name,salesPrice,wholesalePrice,openingStock",
+            "/api/items?limit=all&withStock=1&fields=name,salesPrice,wholesalePrice,openingStock,shopStock",
             { headers },
           ),
         ]);
@@ -171,27 +182,48 @@ export default function UpdateSalesInvoiceModal({
           invJson.updatedAt ? String(invJson.updatedAt) : null,
         );
 
+        const origMap: Record<number, { g: number; s: number }> = {};
         const mappedLines: EditableLine[] = (invJson.items || []).map(
-          (l: Record<string, unknown>) =>
-            calcLine(
+          (l: Record<string, unknown>) => {
+            const rawQty = Number(l.quantity) || 0;
+            let fg = Number(l.fromGodown) || 0;
+            let fs = Number(l.fromShop) || 0;
+            if (!fg && !fs && rawQty > 0) fg = rawQty;
+            const itemId =
+              l.item && typeof l.item === "object"
+                ? Number((l.item as { _id?: number })._id)
+                : l.item
+                  ? Number(l.item)
+                  : undefined;
+            if (itemId) {
+              origMap[itemId] = {
+                g: (origMap[itemId]?.g || 0) + fg,
+                s: (origMap[itemId]?.s || 0) + fs,
+              };
+            }
+            return calcLine(
               {
                 _id: l._id ? String(l._id) : undefined,
-                item: l.item ? Number(l.item) : undefined,
+                item: itemId,
                 itemName: String(l.itemName || ""),
                 cuttingSize: String(l.cuttingSize || ""),
                 description: String(l.description || ""),
                 height: Number(l.height) || 0,
                 width: Number(l.width) || 0,
                 area: Number(l.area) || 0,
-                quantity: Number(l.quantity) || 1,
+                fromGodown: fg,
+                fromShop: fs,
+                quantity: fg + fs,
                 unitPrice: Number(l.unitPrice) || 0,
                 wholesalePrice: Number(l.wholesalePrice) || 0,
                 netPrice: Number(l.netPrice) || 0,
                 status: l.status ? String(l.status) : "P",
               },
               false,
-            ),
+            );
+          },
         );
+        setOrigStockByItem(origMap);
         setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
       } catch (err) {
         if (active) {
@@ -259,6 +291,11 @@ export default function UpdateSalesInvoiceModal({
     e.preventDefault();
     if (!invoiceId) return;
 
+    if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
+      setError("Please enter Qty greater than 0 (Godown or Shop) for all items.");
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
@@ -280,7 +317,9 @@ export default function UpdateSalesInvoiceModal({
           height: Number(l.height) || 0,
           width: Number(l.width) || 0,
           area: Number(l.area) || 0,
-          quantity: Number(l.quantity) || 1,
+          fromGodown: Number(l.fromGodown) || 0,
+          fromShop: Number(l.fromShop) || 0,
+          quantity: (Number(l.fromGodown) || 0) + (Number(l.fromShop) || 0),
           unitPrice: Number(l.unitPrice) || 0,
           wholesalePrice: Number(l.wholesalePrice) || 0,
           status: l.status || "P",
@@ -505,7 +544,7 @@ export default function UpdateSalesInvoiceModal({
                       <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
                         AREA
                       </th>
-                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                      <th className="w-28 border-r border-slate-200 px-2 py-2.5 text-center">
                         QTY
                       </th>
                       <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
@@ -524,17 +563,13 @@ export default function UpdateSalesInvoiceModal({
                   <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
                     {lines.map((line, idx) => {
                       const matchedItem = catalogItems.find(
-                        (c) => c.name === line.itemName,
+                        (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
                       );
-                      const availableStock = matchedItem
-                        ? (matchedItem.availableQuantity ??
-                          matchedItem.openingStock ??
-                          0)
-                        : null;
-                      const isOutOfStock =
-                        availableStock !== null &&
-                        line.quantity > 0 &&
-                        line.quantity > availableStock;
+                      const orig = matchedItem ? (origStockByItem[matchedItem._id] || { g: 0, s: 0 }) : { g: 0, s: 0 };
+                      const gAvail = (matchedItem?.godownStock ?? 0) + orig.g;
+                      const sAvail = (matchedItem?.shopStock ?? 0) + orig.s;
+                      const overG = line.fromGodown > gAvail;
+                      const overS = line.fromShop > sAvail;
                       return (
                         <tr key={idx}>
                           {/* ITEM NAME */}
@@ -622,30 +657,52 @@ export default function UpdateSalesInvoiceModal({
                             />
                           </td>
 
-                          {/* QTY */}
+                          {/* QTY — G / S */}
                           <td className="border-r border-slate-200 p-1.5">
-                            <NumberInput
-                              min={1}
-                              blankZero={false}
-                              value={line.quantity}
-                              onValueChange={(val) =>
-                                updateLine(idx, { quantity: val })
-                              }
-                              className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
-                                line.quantity <= 0 || isOutOfStock
-                                  ? "bg-[#f8d7da]"
-                                  : "bg-white"
-                              }`}
-                            />
-                            {line.quantity <= 0 ? (
-                              <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                                REQUIRED
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1">
+                                <span className="w-4 text-center text-[9px] font-bold text-blue-600">G</span>
+                                <NumberInput
+                                  min={0}
+                                  value={line.fromGodown}
+                                  placeholder="0"
+                                  onValueChange={(val) =>
+                                    updateLine(idx, { fromGodown: val })
+                                  }
+                                  className={`h-7 w-full px-1 text-[12px] focus:outline-none ${
+                                    overG ? "bg-[#f8d7da]" : "bg-white"
+                                  }`}
+                                />
+                                <span className="w-8 text-[9px] text-slate-400">/{gAvail}</span>
                               </div>
-                            ) : isOutOfStock ? (
-                              <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
-                                OUT OF STOCK ({availableStock})
+                              <div className="flex items-center gap-1">
+                                <span className="w-4 text-center text-[9px] font-bold text-emerald-600">S</span>
+                                <NumberInput
+                                  min={0}
+                                  value={line.fromShop}
+                                  placeholder="0"
+                                  onValueChange={(val) =>
+                                    updateLine(idx, { fromShop: val })
+                                  }
+                                  className={`h-7 w-full px-1 text-[12px] focus:outline-none ${
+                                    overS ? "bg-[#f8d7da]" : "bg-white"
+                                  }`}
+                                />
+                                <span className="w-8 text-[9px] text-slate-400">/{sAvail}</span>
                               </div>
-                            ) : null}
+                              <div className="text-center text-[9.5px] font-bold text-slate-600">
+                                QTY: {line.quantity}
+                              </div>
+                              {line.quantity <= 0 ? (
+                                <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                                  REQUIRED
+                                </div>
+                              ) : overG || overS ? (
+                                <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                                  OUT OF STOCK
+                                </div>
+                              ) : null}
+                            </div>
                           </td>
 
                           {/* UNIT PRICE */}

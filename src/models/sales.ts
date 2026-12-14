@@ -53,6 +53,8 @@ const lineSchema = new Schema<ISalesLine>(
     status: { type: String, enum: Object.keys(LINE_STATUS), default: 'P' },
     deliveryAddress: String,
     returnedQuantity: { type: Number, default: 0 },
+    fromGodown: { type: Number, default: 0 },
+    fromShop: { type: Number, default: 0 },
     statusUpdatedBy: { type: Number, ref: 'User' },
     statusUpdatedAt: Date,
   },
@@ -132,6 +134,14 @@ invoiceSchema.index({ invoiceNo: 'text', customerName: 'text', customerMobile: '
 invoiceSchema.index({ invoiceDate: -1, _id: -1 });
 invoiceSchema.index({ customer: 1, invoiceDate: -1 });
 invoiceSchema.index({ 'items.status': 1 });
+
+const existingInvoiceModel = mongoose.models.SalesInvoice;
+if (
+  existingInvoiceModel &&
+  !(existingInvoiceModel.schema.path('items') as unknown as { schema?: Schema })?.schema?.path('fromShop')
+) {
+  delete mongoose.models.SalesInvoice;
+}
 
 export const SalesInvoice: Model<ISalesInvoice> =
   (mongoose.models.SalesInvoice as Model<ISalesInvoice>) ||
@@ -277,6 +287,14 @@ const quotationSchema = new Schema<ISalesQuotation>({
   staff: { type: Number, ref: 'Staff' },
 });
 base(quotationSchema);
+
+const existingQuotationModel = mongoose.models.SalesQuotation;
+if (
+  existingQuotationModel &&
+  !(existingQuotationModel.schema.path('items') as unknown as { schema?: Schema })?.schema?.path('fromShop')
+) {
+  delete mongoose.models.SalesQuotation;
+}
 
 export const SalesQuotation: Model<ISalesQuotation> =
   (mongoose.models.SalesQuotation as Model<ISalesQuotation>) ||
