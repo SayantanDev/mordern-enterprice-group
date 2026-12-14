@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import SearchInput from "@/components/SearchInput";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiReferredBy {
@@ -175,15 +176,14 @@ export default function ListReferredByPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+        className="mb-5 flex justify-start"
       >
-        <input
-          type="text"
+        <SearchInput
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={setSearchQuery}
           placeholder="SEARCH NAME / MOBILE"
-          className="input-premium w-full max-w-sm"
         />
+
 
         {/* <button type="submit" className="btn-search">
           <svg
@@ -227,6 +227,7 @@ export default function ListReferredByPage() {
           </svg>
           Clear
         </button>
+
       </form>
 
       {error && (

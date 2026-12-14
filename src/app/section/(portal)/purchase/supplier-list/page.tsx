@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import SearchInput from "@/components/SearchInput";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
@@ -209,8 +210,9 @@ export default function ListSuppliersPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+        className="mb-5 flex justify-start"
       >
+
         <input
           type="text"
           value={searchQuery}
@@ -248,6 +250,9 @@ export default function ListSuppliersPage() {
           </svg>
           Clear
         </button>
+
+        <SearchInput value={searchQuery} onChange={setSearchQuery} />
+
       </form>
 
       {error && (

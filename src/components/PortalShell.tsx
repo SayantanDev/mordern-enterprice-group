@@ -8,6 +8,7 @@ import ModuleSidebar from "./ModuleSidebar";
 import Footer from "./Footer";
 import { AuthContext } from "./AuthContext";
 import { RealtimeProvider } from "./RealtimeProvider";
+import { MODULE_SIDEBARS } from "@/data/navigation";
 import {
   getClientAuthHeaders,
   getClientToken,
@@ -30,6 +31,30 @@ export default function PortalShell({
   const pathname = usePathname();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("meg_sidebar_open") === "false") {
+        const t = window.setTimeout(() => setSidebarOpen(false), 0);
+        return () => window.clearTimeout(t);
+      }
+    } catch {
+      // ignore storage failure
+    }
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("meg_sidebar_open", next ? "true" : "false");
+      } catch {
+        // ignore storage failure
+      }
+      return next;
+    });
+  }, []);
 
   const logout = useCallback(async () => {
     setUser(null);
@@ -92,6 +117,13 @@ export default function PortalShell({
   }, [logout]);
 
   const isDashboard = pathname === "/section/dashboard";
+  const moduleKey = pathname.split("/")[2] || "";
+  const hasSidebar = Boolean(
+    user &&
+      MODULE_SIDEBARS[moduleKey]?.some((g) =>
+        g.items.some((item) => canAccessPath(user, item.href))
+      )
+  );
   const isAllowed = user ? canAccessPath(user, pathname) : false;
   const showAccessDenied = Boolean(user && !isAllowed);
   const showContent = !showAccessDenied && (loading || Boolean(user));
@@ -106,10 +138,15 @@ export default function PortalShell({
           isDashboard ? "bg-[#f8f9fc]" : "bg-white"
         }`}
       >
-        <Navbar userName={user?.fullName || user?.username || "USER"} />
+        <Navbar
+          userName={user?.fullName || user?.username || "USER"}
+          showSidebarToggle={hasSidebar}
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={toggleSidebar}
+        />
 
         <div className="flex w-full flex-1 flex-col md:flex-row">
-          <ModuleSidebar />
+          <ModuleSidebar open={sidebarOpen} onToggle={toggleSidebar} />
 
           <main className="min-w-0 flex-1 overflow-x-auto">
             {showAccessDenied && user ? (

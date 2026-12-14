@@ -4,6 +4,13 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 interface MasterOption {
   _id: number;
@@ -33,6 +40,16 @@ function AddItemContent() {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   useEffect(() => {
     let active = true;
@@ -121,19 +138,72 @@ function AddItemContent() {
     };
   }, [editId]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function validateForm() {
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
+
     if (!name.trim()) {
-      setError("Item Name is required.");
-      return;
+      errors.name = "Item Name is required";
+      firstField ||= "name";
     }
     if (!uom) {
-      setError("UOM is required.");
-      return;
+      errors.uom = "Please select a Unit of Measure (UOM)";
+      firstField ||= "uom";
+    }
+    if (wholesalePrice && Number(wholesalePrice) < 0) {
+      errors.wholesalePrice = "Whole Sale Price cannot be negative";
+      firstField ||= "wholesalePrice";
+    }
+    if (salesPrice && Number(salesPrice) < 0) {
+      errors.salesPrice = "Sales Price cannot be negative";
+      firstField ||= "salesPrice";
     }
 
-    setSubmitting(true);
+    return { errors, firstField };
+  }
+
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.name) {
+    validationIssues.push({
+      field: "name",
+      label: "Item Name",
+      message: fieldErrors.name,
+    });
+  }
+  if (fieldErrors.uom) {
+    validationIssues.push({
+      field: "uom",
+      label: "UOM",
+      message: fieldErrors.uom,
+    });
+  }
+  if (fieldErrors.wholesalePrice) {
+    validationIssues.push({
+      field: "wholesalePrice",
+      label: "Whole Sale Price",
+      message: fieldErrors.wholesalePrice,
+    });
+  }
+  if (fieldErrors.salesPrice) {
+    validationIssues.push({
+      field: "salesPrice",
+      label: "Sales Price",
+      message: fieldErrors.salesPrice,
+    });
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
     setError(null);
+    const { errors, firstField } = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
+      return;
+    }
+    setFieldErrors({});
+
+    setSubmitting(true);
     try {
       const payload: Record<string, unknown> = {
         type,
@@ -175,16 +245,20 @@ function AddItemContent() {
         {editId ? "Edit Item" : "Add Items"}
       </h1>
 
-      {error && (
-        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-4"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
       {loading ? (
         <div className="py-10 text-sm text-slate-500">Loading item details...</div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-5">
           {/* Item Type */}
           <div className="grid grid-cols-12 items-center gap-4">
             <label className="col-span-12 text-[12px] font-medium text-slate-700 md:col-span-2">
@@ -213,16 +287,23 @@ function AddItemContent() {
           {/* Item Name + Item Size */}
           <div className="grid grid-cols-12 items-start gap-4">
             <label className="col-span-12 pt-2 text-[12px] font-medium text-slate-700 md:col-span-2">
-              Item Name
+              Item Name <span className="text-red-500">*</span>
             </label>
             <div className="col-span-12 md:col-span-4">
               <input
+                data-validation-field="name"
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
                 placeholder="ITEM NAME"
-                className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.name)
+                )}`}
               />
+              <FieldError message={fieldErrors.name} />
             </div>
 
             <label className="col-span-12 pt-2 text-[12px] font-medium text-slate-700 md:col-span-2">
@@ -287,14 +368,17 @@ function AddItemContent() {
           </div>
 
           {/* UOM + Whole Sale Price */}
-          <div className="grid grid-cols-12 items-center gap-4">
-            <label className="col-span-12 text-[12px] font-medium text-slate-700 md:col-span-2">
+          <div className="grid grid-cols-12 items-start gap-4">
+            <label className="col-span-12 pt-2 text-[12px] font-medium text-slate-700 md:col-span-2">
               UOM <span className="text-red-500">*</span>
             </label>
-            <div className="col-span-12 md:col-span-4">
+            <div data-validation-field="uom" className="col-span-12 md:col-span-4">
               <SearchableSelect
                 value={uom}
-                onChange={setUom}
+                onChange={(val) => {
+                  setUom(val);
+                  clearFieldError("uom");
+                }}
                 options={[
                   { value: "", label: "SELECT UOM" },
                   ...uoms.map((u) => ({
@@ -304,21 +388,30 @@ function AddItemContent() {
                 ]}
                 placeholder="SELECT UOM"
                 searchPlaceholder="Search UOM..."
+                invalid={Boolean(fieldErrors.uom)}
               />
+              <FieldError message={fieldErrors.uom} />
             </div>
 
-            <label className="col-span-12 text-[12px] font-medium text-slate-700 md:col-span-2">
+            <label className="col-span-12 pt-2 text-[12px] font-medium text-slate-700 md:col-span-2">
               Whole Sale Price
             </label>
             <div className="col-span-12 md:col-span-4">
               <input
+                data-validation-field="wholesalePrice"
                 type="number"
                 step="any"
                 value={wholesalePrice}
-                onChange={(e) => setWholesalePrice(e.target.value)}
+                onChange={(e) => {
+                  setWholesalePrice(e.target.value);
+                  clearFieldError("wholesalePrice");
+                }}
                 placeholder="WHOLE SALE PRICE"
-                className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.wholesalePrice)
+                )}`}
               />
+              <FieldError message={fieldErrors.wholesalePrice} />
             </div>
           </div>
 
@@ -333,7 +426,7 @@ function AddItemContent() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="DESCRIPTION"
-                className="w-full rounded border border-slate-200 bg-white px-3 py-2 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                className={`w-full rounded border px-3 py-2 text-[12px] ${fieldControlClass(false)}`}
               />
             </div>
 
@@ -342,13 +435,20 @@ function AddItemContent() {
             </label>
             <div className="col-span-12 md:col-span-4">
               <input
+                data-validation-field="salesPrice"
                 type="number"
                 step="any"
                 value={salesPrice}
-                onChange={(e) => setSalesPrice(e.target.value)}
+                onChange={(e) => {
+                  setSalesPrice(e.target.value);
+                  clearFieldError("salesPrice");
+                }}
                 placeholder="SALES PRICE"
-                className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+                className={`h-9 w-full rounded border px-3 text-[12px] ${fieldControlClass(
+                  Boolean(fieldErrors.salesPrice)
+                )}`}
               />
+              <FieldError message={fieldErrors.salesPrice} />
             </div>
           </div>
 
@@ -357,7 +457,7 @@ function AddItemContent() {
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 min-w-[260px] rounded bg-[#5b4ce6] px-6 text-[12.5px] font-semibold text-white transition-colors hover:bg-indigo-700 disabled:opacity-60"
+              className="btn-add h-10 min-w-[260px] px-6"
             >
               {submitting ? "Saving..." : editId ? "Update" : "Submit"}
             </button>

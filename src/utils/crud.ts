@@ -139,23 +139,44 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
       (k) => delete body[k]
     );
 
+    const expectedTs = (doc as unknown as { updatedAt?: Date }).updatedAt;
     if (expectedUpdatedAt) {
-      const currentTs = (doc as unknown as { updatedAt?: Date }).updatedAt;
       const expectedMs = new Date(String(expectedUpdatedAt)).getTime();
-      const currentMs = currentTs ? new Date(currentTs).getTime() : NaN;
+      const currentMs = expectedTs ? new Date(expectedTs).getTime() : NaN;
       if (Number.isFinite(expectedMs) && Number.isFinite(currentMs) && expectedMs !== currentMs) {
         throw conflict(
           'This record was updated by another user while you were editing. Reload the latest data before saving.',
-          { code: 'CONFLICT', currentUpdatedAt: currentTs }
+          { code: 'CONFLICT', currentUpdatedAt: expectedTs }
         );
       }
     }
 
     if (prepare) body = await prepare(body, ctx, doc as HydratedDocument<T, TMethods>);
-    doc.set(body);
-    await doc.save();
-    if (afterSave) await afterSave(doc as HydratedDocument<T, TMethods>, ctx, before);
-    const docId = (doc as unknown as { _id: number })._id;
+
+    let savedDoc: HydratedDocument<T, TMethods>;
+    if (expectedUpdatedAt && expectedTs) {
+      // Atomic compare-and-swap on updatedAt closes even sub-millisecond concurrent ties
+      const swapped = (await TargetModel.findOneAndUpdate(
+        { _id: Number(ctx.params.id), updatedAt: expectedTs } as unknown as Record<string, never>,
+        { $set: body } as unknown as Record<string, never>,
+        { new: true, runValidators: true }
+      )) as HydratedDocument<T, TMethods> | null;
+
+      if (!swapped) {
+        throw conflict(
+          'This record was updated by another user while you were editing. Reload the latest data before saving.',
+          { code: 'CONFLICT' }
+        );
+      }
+      savedDoc = swapped;
+    } else {
+      doc.set(body);
+      await doc.save();
+      savedDoc = doc as HydratedDocument<T, TMethods>;
+    }
+
+    if (afterSave) await afterSave(savedDoc, ctx, before);
+    const docId = (savedDoc as unknown as { _id: number })._id;
     publishRealtime({
       collection: TargetModel.collection.name,
       id: docId,
@@ -163,7 +184,7 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
       actorId: ctx.user?._id,
       actorName: ctx.user?.fullName || ctx.user?.username,
     });
-    return afterSave ? await load(docId) : (doc as HydratedDocument<T, TMethods>);
+    return afterSave ? await load(docId) : savedDoc;
   };
 
   // Soft delete, like the portal (is_deleted flag). ?hard=true removes it permanently.

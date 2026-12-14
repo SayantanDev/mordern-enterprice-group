@@ -30,7 +30,7 @@ interface CatalogItem {
   wholesalePrice?: number;
   openingStock?: number;
   availableQuantity?: number;
-  godownStock?: number; // 👈 add
+  godownStock?: number;
   shopStock?: number;
 }
 
@@ -42,13 +42,23 @@ interface QuotationLine {
   height: number;
   width: number;
   area: number;
-  fromGodown: number; // 👈 from G
+  fromGodown: number;
   fromShop: number;
   quantity: number;
   uom: string;
   unitPrice: number;
   wholesalePrice: number;
   netPrice: number;
+}
+
+// Small inline field-error label
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <div className="mt-0.5 text-[9.5px] font-bold uppercase text-[#dc2626]">
+      {message}
+    </div>
+  );
 }
 
 function round2(n: number): number {
@@ -64,20 +74,10 @@ function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
       : Number(line.area) || 0;
   const fromGodown = Number(line.fromGodown) || 0;
   const fromShop = Number(line.fromShop) || 0;
-  const quantity = fromGodown + fromShop; // 👈 total = G + S
+  const quantity = fromGodown + fromShop; // total = G + S
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
-  return {
-    ...line,
-    height,
-    width,
-    area,
-    fromGodown,
-    fromShop,
-    quantity,
-    unitPrice,
-    netPrice,
-  };
+  return { ...line, height, width, area, fromGodown, fromShop, quantity, unitPrice, netPrice };
 }
 
 function emptyLine(): QuotationLine {
@@ -88,7 +88,7 @@ function emptyLine(): QuotationLine {
     height: 0,
     width: 0,
     area: 0,
-    fromGodown: 0, // 👈
+    fromGodown: 0,
     fromShop: 0,
     quantity: 0,
     uom: "",
@@ -130,6 +130,15 @@ function AddOrEditSalesQuotationContent() {
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  function clearLineErrors() {
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const k in prev) if (!k.startsWith("line_")) next[k] = prev[k];
+      return next;
+    });
+  }
 
   useEffect(() => {
     const now = new Date();
@@ -143,11 +152,11 @@ function AddOrEditSalesQuotationContent() {
 
     const headers = getClientAuthHeaders();
     Promise.all([
-      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", {
-        headers,
-      }).then((r) => (r.ok ? r.json() : { data: [] })),
-      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then(
-        (r) => (r.ok ? r.json() : { data: [] }),
+      fetch("/api/customers?limit=all&fields=name,mobile,address,gstNo", { headers }).then((r) =>
+        r.ok ? r.json() : { data: [] },
+      ),
+      fetch("/api/referred-by?limit=all&fields=name,mobile", { headers }).then((r) =>
+        r.ok ? r.json() : { data: [] },
       ),
       fetch(
         "/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock,shopStock",
@@ -193,9 +202,7 @@ function AddOrEditSalesQuotationContent() {
         setContact(json.customerMobile || "");
         setGstNo(json.gstNo || "");
         setAddress(json.address || "");
-        setQuotationDate(
-          json.quotationDate ? String(json.quotationDate).slice(0, 10) : "",
-        );
+        setQuotationDate(json.quotationDate ? String(json.quotationDate).slice(0, 10) : "");
         setDueDate(json.dueDate ? String(json.dueDate).slice(0, 10) : "");
         setQuotationBody(json.body || DEFAULT_BODY);
         setQuotationTerms(json.terms || DEFAULT_TERMS);
@@ -234,9 +241,7 @@ function AddOrEditSalesQuotationContent() {
         setLines(mappedLines.length > 0 ? mappedLines : [emptyLine()]);
       } catch (err) {
         if (active) {
-          setError(
-            err instanceof Error ? err.message : "Failed to load quotation",
-          );
+          setError(err instanceof Error ? err.message : "Failed to load quotation");
         }
       } finally {
         if (active) setLoadingEdit(false);
@@ -258,15 +263,9 @@ function AddOrEditSalesQuotationContent() {
     }
   }
 
-  function updateLine(
-    idx: number,
-    patch: Partial<QuotationLine>,
-    recalcArea = false,
-  ) {
+  function updateLine(idx: number, patch: Partial<QuotationLine>, recalcArea = false) {
     setLines((prev) =>
-      prev.map((l, i) =>
-        i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l,
-      ),
+      prev.map((l, i) => (i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l)),
     );
   }
 
@@ -287,25 +286,34 @@ function AddOrEditSalesQuotationContent() {
     } else {
       updateLine(idx, { item: undefined, itemName });
     }
+    // clear this line's item error on select
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next[`line_${idx}_item`];
+      return next;
+    });
   }
 
-  const grandTotal = round2(
-    lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0),
-  );
-  const payableAmount = round2(
-    grandTotal - discount + shippingCharge + extraCharge,
-  );
+  const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
+  const payableAmount = round2(grandTotal - discount + shippingCharge + extraCharge);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!customerId) {
-      setError("Please select a Customer.");
-      return;
-    }
+    // ── validation ──
+    const errs: Record<string, string> = {};
+    if (!customerId) errs.customer = "Customer is required";
+    lines.forEach((l, i) => {
+      if (!l.itemName && !l.item) errs[`line_${i}_item`] = "Item required";
+    });
     if (lines.every((l) => !l.itemName && !l.item)) {
+      errs.customer = errs.customer || "";
       setError("Please select at least one Item.");
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      if (!error) setError("Please fix the highlighted fields.");
       return;
     }
     if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
@@ -344,25 +352,20 @@ function AddOrEditSalesQuotationContent() {
             height: Number(l.height) || 0,
             width: Number(l.width) || 0,
             area: Number(l.area) || 0,
-            fromGodown: Number(l.fromGodown) || 0, // 👈 add
+            fromGodown: Number(l.fromGodown) || 0,
             fromShop: Number(l.fromShop) || 0,
-            quantity: Number(l.quantity) || 1,
+            quantity: (Number(l.fromGodown) || 0) + (Number(l.fromShop) || 0),
             uom: l.uom,
             unitPrice: Number(l.unitPrice) || 0,
             wholesalePrice: Number(l.wholesalePrice) || 0,
           })),
       };
 
-      const url = editId
-        ? `/api/sales-quotations/${editId}`
-        : "/api/sales-quotations";
+      const url = editId ? `/api/sales-quotations/${editId}` : "/api/sales-quotations";
       const method = editId ? "PUT" : "POST";
       const res = await fetch(url, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          ...getClientAuthHeaders(),
-        },
+        headers: { "Content-Type": "application/json", ...getClientAuthHeaders() },
         body: JSON.stringify(payload),
       });
       const json = (await res.json().catch(() => ({}))) as { error?: string };
@@ -370,9 +373,7 @@ function AddOrEditSalesQuotationContent() {
 
       router.push("/section/sales/quotations");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to create quotation",
-      );
+      setError(err instanceof Error ? err.message : "Failed to create quotation");
     } finally {
       setSubmitting(false);
     }
@@ -384,9 +385,7 @@ function AddOrEditSalesQuotationContent() {
         {editId ? "Edit Sales Quotation" : "Add Sales Quotation"}
       </h1>
 
-      {loadingEdit && (
-        <div className="mb-4 text-xs text-slate-500">Loading quotation...</div>
-      )}
+      {loadingEdit && <div className="mb-4 text-xs text-slate-500">Loading quotation...</div>}
 
       {error && (
         <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
@@ -399,19 +398,14 @@ function AddOrEditSalesQuotationContent() {
         <div className="grid grid-cols-1 gap-x-8 gap-y-3.5 lg:grid-cols-12">
           {/* Referred By */}
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
-              Referred By
-            </label>
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">Referred By</label>
             <div className="col-span-8">
               <SearchableSelect
                 value={referredById}
                 onChange={setReferredById}
                 options={[
                   { value: "", label: "SELECT REFERRED BY" },
-                  ...referrers.map((r) => ({
-                    value: String(r._id),
-                    label: r.name,
-                  })),
+                  ...referrers.map((r) => ({ value: String(r._id), label: r.name })),
                 ]}
                 placeholder="SELECT REFERRED BY"
                 searchPlaceholder="Search referred by..."
@@ -428,22 +422,29 @@ function AddOrEditSalesQuotationContent() {
             <div className="col-span-8">
               <SearchableSelect
                 value={customerId}
-                onChange={handleCustomerChange}
+                onChange={(val) => {
+                  handleCustomerChange(val);
+                  setFieldErrors((prev) => {
+                    const n = { ...prev };
+                    delete n.customer;
+                    return n;
+                  });
+                }}
                 options={customers.map((c) => ({
                   value: String(c._id),
                   label: `${c.name}${c.mobile ? ` (${c.mobile})` : ""}`,
                 }))}
                 placeholder="SELECT CUSTOMER"
                 searchPlaceholder="Search customer..."
+                className={fieldErrors.customer ? "border-red-400" : ""}
               />
+              <FieldError message={fieldErrors.customer} />
             </div>
           </div>
 
           {/* Contact & GST NO */}
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
-              Contact
-            </label>
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">Contact</label>
             <input
               type="text"
               value={contact}
@@ -453,9 +454,7 @@ function AddOrEditSalesQuotationContent() {
             />
           </div>
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
-              GST NO.
-            </label>
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">GST NO.</label>
             <input
               type="text"
               value={gstNo}
@@ -467,9 +466,7 @@ function AddOrEditSalesQuotationContent() {
 
           {/* Address, Quotation Date, Due Date */}
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
-              Address
-            </label>
+            <label className="col-span-4 text-[12px] font-medium text-slate-700">Address</label>
             <input
               type="text"
               value={address}
@@ -515,9 +512,7 @@ function AddOrEditSalesQuotationContent() {
 
           {/* Quotation Body & Terms */}
           <div className="grid grid-cols-12 items-start gap-3 lg:col-span-6">
-            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
-              Quotation Body
-            </label>
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">Quotation Body</label>
             <textarea
               rows={4}
               value={quotationBody}
@@ -526,9 +521,7 @@ function AddOrEditSalesQuotationContent() {
             />
           </div>
           <div className="grid grid-cols-12 items-start gap-3 lg:col-span-6">
-            <label className="col-span-3 pt-2 text-[12px] font-medium text-slate-700">
-              Quotation Terms
-            </label>
+            <label className="col-span-3 pt-2 text-[12px] font-medium text-slate-700">Quotation Terms</label>
             <textarea
               rows={4}
               value={quotationTerms}
@@ -543,333 +536,170 @@ function AddOrEditSalesQuotationContent() {
           <table className="w-full min-w-[1060px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
-                <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">
-                  ITEM NAME <span className="text-red-500">*</span>
-                </th>
-                <th className="w-36 border-r border-slate-200 px-2.5 py-2.5 text-center">
-                  CUTTING SIZE /IMEI NO
-                </th>
-                <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">
-                  DESCRIPTION
-                </th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
-                  HEIGHT
-                </th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
-                  WIDTH
-                </th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
-                  AREA
-                </th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
-                  QTY
-                </th>
-                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
-                  UOM
-                </th>
-                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
-                  UNIT PRICE
-                </th>
-                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
-                  WHOLESALE PRICE
-                </th>
-                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
-                  NET PRICE
-                </th>
+                <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">ITEM NAME <span className="text-red-500">*</span></th>
+                <th className="w-36 border-r border-slate-200 px-2.5 py-2.5 text-center">CUTTING SIZE /IMEI NO</th>
+                <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">DESCRIPTION</th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">HEIGHT</th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">WIDTH</th>
+                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">AREA</th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">QTY (G/S)</th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UOM</th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UNIT PRICE</th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">WHOLESALE PRICE</th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">NET PRICE</th>
                 <th className="w-20 px-2 py-2.5" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
               {lines.map((line, idx) => {
-                const matchedItem = catalogItems.find(
-                  (c) => c.name === line.itemName,
-                );
-                const availableStock = matchedItem
-                  ? (matchedItem.availableQuantity ??
-                    matchedItem.openingStock ??
-                    0)
-                  : null;
-                const isOutOfStock =
-                  availableStock !== null &&
-                  line.quantity > 0 &&
-                  line.quantity > availableStock;
+                const matchedItem = catalogItems.find((c) => c.name === line.itemName);
+                const gAvail = matchedItem?.godownStock ?? 0;
+                const sAvail = matchedItem?.shopStock ?? 0;
+                const overG = line.fromGodown > gAvail;
+                const overS = line.fromShop > sAvail;
                 return (
                   <tr key={idx}>
+                    {/* ITEM */}
                     <td className="border-r border-slate-200 p-1.5">
                       <SearchableSelect
                         value={line.itemName}
                         onChange={(val) => handleItemSelect(idx, val)}
-                        options={catalogItems.map((c) => ({
-                          value: c.name,
-                          label: c.name,
-                        }))}
+                        options={catalogItems.map((c) => ({ value: c.name, label: c.name }))}
                         placeholder="SELECT ITEMS"
                         searchPlaceholder="Search item..."
-                        className="h-8 border-transparent"
+                        className={fieldErrors[`line_${idx}_item`] ? "h-8 border-red-400" : "h-8 border-transparent"}
                       />
+                      <FieldError message={fieldErrors[`line_${idx}_item`]} />
                     </td>
+                    {/* CUTTING SIZE */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <input
-                        type="text"
-                        value={line.cuttingSize}
-                        onChange={(e) =>
-                          updateLine(idx, { cuttingSize: e.target.value })
-                        }
-                        className="h-8 w-full px-2 text-[12px] focus:outline-none"
-                      />
+                      <input type="text" value={line.cuttingSize}
+                        onChange={(e) => updateLine(idx, { cuttingSize: e.target.value })}
+                        className="h-8 w-full px-2 text-[12px] focus:outline-none" />
                     </td>
+                    {/* DESCRIPTION */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <input
-                        type="text"
-                        value={line.description}
-                        onChange={(e) =>
-                          updateLine(idx, { description: e.target.value })
-                        }
-                        className="h-8 w-full px-2 text-[12px] focus:outline-none"
-                      />
+                      <input type="text" value={line.description}
+                        onChange={(e) => updateLine(idx, { description: e.target.value })}
+                        className="h-8 w-full px-2 text-[12px] focus:outline-none" />
                     </td>
+                    {/* HEIGHT */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <NumberInput
-                        value={line.height}
-                        onValueChange={(val) =>
-                          updateLine(idx, { height: val }, true)
-                        }
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                      />
+                      <NumberInput value={line.height}
+                        onValueChange={(val) => updateLine(idx, { height: val }, true)}
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
+                    {/* WIDTH */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <NumberInput
-                        value={line.width}
-                        onValueChange={(val) =>
-                          updateLine(idx, { width: val }, true)
-                        }
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                      />
+                      <NumberInput value={line.width}
+                        onValueChange={(val) => updateLine(idx, { width: val }, true)}
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
+                    {/* AREA */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <NumberInput
-                        blankZero={false}
-                        value={line.area}
-                        onValueChange={(val) =>
-                          updateLine(idx, { area: val }, false)
-                        }
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                      />
+                      <NumberInput blankZero={false} value={line.area}
+                        onValueChange={(val) => updateLine(idx, { area: val }, false)}
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
+                    {/* QTY — G / S */}
                     <td className="border-r border-slate-200 p-1.5">
-                      {(() => {
-                        const gAvail = matchedItem?.godownStock ?? 0;
-                        const sAvail = matchedItem?.shopStock ?? 0;
-                        const overG = line.fromGodown > gAvail;
-                        const overS = line.fromShop > sAvail;
-                        return (
-                          <div className="flex flex-col gap-1">
-                            {/* G row */}
-                            <div className="flex items-center gap-1">
-                              <span className="w-4 text-center text-[9px] font-bold text-blue-600">
-                                G
-                              </span>
-                              <NumberInput
-                                min={0}
-                                value={line.fromGodown}
-                                placeholder="0"
-                                onValueChange={(val) =>
-                                  updateLine(idx, { fromGodown: val })
-                                }
-                                className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overG ? "bg-[#f8d7da]" : "bg-white"}`}
-                              />
-                              <span className="w-8 text-[9px] text-slate-400">
-                                /{gAvail}
-                              </span>
-                            </div>
-                            {/* S row */}
-                            <div className="flex items-center gap-1">
-                              <span className="w-4 text-center text-[9px] font-bold text-emerald-600">
-                                S
-                              </span>
-                              <NumberInput
-                                min={0}
-                                value={line.fromShop}
-                                placeholder="0"
-                                onValueChange={(val) =>
-                                  updateLine(idx, { fromShop: val })
-                                }
-                                className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overS ? "bg-[#f8d7da]" : "bg-white"}`}
-                              />
-                              <span className="w-8 text-[9px] text-slate-400">
-                                /{sAvail}
-                              </span>
-                            </div>
-                            {/* total / errors */}
-                            <div className="text-center text-[9.5px] font-bold text-slate-600">
-                              QTY: {line.quantity}
-                            </div>
-                            {line.quantity <= 0 ? (
-                              <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
-                                REQUIRED
-                              </div>
-                            ) : overG || overS ? (
-                              <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
-                                OUT OF STOCK
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })()}
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1">
+                          <span className="w-4 text-center text-[9px] font-bold text-blue-600">G</span>
+                          <NumberInput min={0} value={line.fromGodown} placeholder="0"
+                            onValueChange={(val) => updateLine(idx, { fromGodown: val })}
+                            className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overG ? "bg-[#f8d7da]" : "bg-white"}`} />
+                          <span className="w-8 text-[9px] text-slate-400">/{gAvail}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <span className="w-4 text-center text-[9px] font-bold text-emerald-600">S</span>
+                          <NumberInput min={0} value={line.fromShop} placeholder="0"
+                            onValueChange={(val) => updateLine(idx, { fromShop: val })}
+                            className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overS ? "bg-[#f8d7da]" : "bg-white"}`} />
+                          <span className="w-8 text-[9px] text-slate-400">/{sAvail}</span>
+                        </div>
+                        <div className="text-center text-[9.5px] font-bold text-slate-600">QTY: {line.quantity}</div>
+                        {line.quantity <= 0 ? (
+                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">REQUIRED</div>
+                        ) : overG || overS ? (
+                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">OUT OF STOCK</div>
+                        ) : null}
+                      </div>
                     </td>
+                    {/* UOM */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <input
-                        type="text"
-                        value={line.uom}
-                        onChange={(e) =>
-                          updateLine(idx, { uom: e.target.value })
-                        }
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                      />
+                      <input type="text" value={line.uom}
+                        onChange={(e) => updateLine(idx, { uom: e.target.value })}
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
+                    {/* UNIT PRICE */}
                     <td className="border-r border-slate-200 p-1.5">
-                      <NumberInput
-                        value={line.unitPrice}
-                        onValueChange={(val) =>
-                          updateLine(idx, { unitPrice: val })
-                        }
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none"
-                      />
+                      <NumberInput value={line.unitPrice}
+                        onValueChange={(val) => updateLine(idx, { unitPrice: val })}
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
-                    <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">
-                      {line.wholesalePrice}
-                    </td>
-                    <td className="border-r border-slate-200 bg-[#d1e7dd] px-2.5 py-2 font-medium text-slate-900">
-                      {line.netPrice}
-                    </td>
+                    {/* WHOLESALE */}
+                    <td className="border-r border-slate-200 bg-slate-200/60 px-2.5 py-2">{line.wholesalePrice}</td>
+                    {/* NET */}
+                    <td className="border-r border-slate-200 bg-[#d1e7dd] px-2.5 py-2 font-medium text-slate-900">{line.netPrice}</td>
+                    {/* ACTIONS */}
                     <td className="px-2 py-1.5">
                       <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={lines.length <= 1}
-                          onClick={() =>
-                            setLines((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
-                        >
-                          −
-                        </button>
-                        <button
-                          type="button"
+                        <button type="button" disabled={lines.length <= 1}
+                          onClick={() => {
+                            setLines((prev) => prev.filter((_, i) => i !== idx));
+                            clearLineErrors();
+                          }}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40">−</button>
+                        <button type="button"
                           onClick={() =>
                             setLines((prev) => [
                               ...prev.slice(0, idx + 1),
-                              calcLine(
-                                {
-                                  ...line,
-                                  // new row, not the same DB line
-                                  cuttingSize: "", // cleared
-                                  description: "", // cleared
-                                  height: 0, // cleared
-                                  width: 0, // cleared
-                                  area: 0, // cleared
-                                  fromGodown: 0, // 👈 add
-                                  fromShop: 0,
-                                },
-                                false,
-                              ),
+                              calcLine({ ...line, cuttingSize: "", description: "", height: 0, width: 0, area: 0, fromGodown: 0, fromShop: 0 }, false),
                               ...prev.slice(idx + 1),
                             ])
                           }
-                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700"
-                        >
-                          +
-                        </button>
+                          className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#2563eb] text-sm font-bold text-white hover:bg-blue-700">+</button>
                       </div>
                     </td>
                   </tr>
                 );
               })}
 
-              {/* Totals Footer Rows */}
+              {/* Totals */}
               <tr>
-                <td
-                  colSpan={10}
-                  className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-semibold uppercase text-slate-700"
-                >
-                  TOTAL
-                </td>
-                <td
-                  colSpan={2}
-                  className="bg-slate-200/50 px-3 py-2 font-medium"
-                >
-                  {grandTotal}
-                </td>
+                <td colSpan={10} className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-semibold uppercase text-slate-700">TOTAL</td>
+                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-medium">{grandTotal}</td>
               </tr>
               <tr>
-                <td
-                  colSpan={10}
-                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
-                >
-                  DISCOUNT
-                </td>
+                <td colSpan={10} className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700">DISCOUNT</td>
                 <td colSpan={2} className="px-2 py-1">
-                  <NumberInput
-                    value={discount}
-                    onValueChange={setDiscount}
-                    placeholder="DISCOUNT"
-                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
-                  />
+                  <NumberInput value={discount} onValueChange={setDiscount} placeholder="DISCOUNT" className="h-7 w-full px-1 text-[12px] focus:outline-none" />
                 </td>
               </tr>
               <tr>
-                <td
-                  colSpan={10}
-                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
-                >
-                  SHIPPING CHARGE
-                </td>
+                <td colSpan={10} className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700">SHIPPING CHARGE</td>
                 <td colSpan={2} className="px-2 py-1">
-                  <NumberInput
-                    value={shippingCharge}
-                    onValueChange={setShippingCharge}
-                    placeholder="SHIPPING CHARGE"
-                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
-                  />
+                  <NumberInput value={shippingCharge} onValueChange={setShippingCharge} placeholder="SHIPPING CHARGE" className="h-7 w-full px-1 text-[12px] focus:outline-none" />
                 </td>
               </tr>
               <tr>
-                <td
-                  colSpan={10}
-                  className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700"
-                >
-                  EXTRA CHARGE
-                </td>
+                <td colSpan={10} className="border-r border-slate-200 px-3 py-1.5 text-right text-[11px] font-semibold uppercase text-slate-700">EXTRA CHARGE</td>
                 <td colSpan={2} className="px-2 py-1">
-                  <NumberInput
-                    value={extraCharge}
-                    onValueChange={setExtraCharge}
-                    placeholder="EXTRA CHARGE"
-                    className="h-7 w-full px-1 text-[12px] focus:outline-none"
-                  />
+                  <NumberInput value={extraCharge} onValueChange={setExtraCharge} placeholder="EXTRA CHARGE" className="h-7 w-full px-1 text-[12px] focus:outline-none" />
                 </td>
               </tr>
               <tr>
-                <td
-                  colSpan={10}
-                  className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-bold uppercase text-slate-900"
-                >
-                  PAYABLE AMOUNT
-                </td>
-                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-bold">
-                  {payableAmount}
-                </td>
+                <td colSpan={10} className="border-r border-slate-200 px-3 py-2 text-right text-[11px] font-bold uppercase text-slate-900">PAYABLE AMOUNT</td>
+                <td colSpan={2} className="bg-slate-200/50 px-3 py-2 font-bold">{payableAmount}</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
-          >
+          <button type="submit" disabled={submitting}
+            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60">
             {submitting ? "Submitting..." : "Submit"}
           </button>
         </div>
@@ -882,9 +712,7 @@ export default function AddSalesQuotationPage() {
   return (
     <Suspense
       fallback={
-        <div className="bg-white px-5 py-6 text-sm text-slate-500 sm:px-8">
-          Loading Sales Quotation...
-        </div>
+        <div className="bg-white px-5 py-6 text-sm text-slate-500 sm:px-8">Loading Sales Quotation...</div>
       }
     >
       <AddOrEditSalesQuotationContent />

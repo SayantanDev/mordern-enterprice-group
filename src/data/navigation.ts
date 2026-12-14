@@ -84,12 +84,12 @@ export const MODULE_SIDEBARS: Record<string, SidebarGroup[]> = {
       heading: "PURCHASE",
       items: [
         {
-          label: "Add Invoice",
+          label: "Add Purchase",
           href: "/section/purchase/invoices",
           apiEndpoint: "/api/purchase-invoices",
         },
         {
-          label: "List Invoices",
+          label: "List Purchases",
           href: "/section/purchase/list-invoices",
           apiEndpoint: "/api/purchase-invoices",
         },

@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { getClientAuthHeaders } from "@/utils/clientAuth";
+import SearchInput from "@/components/SearchInput";
+import {
+  createIdempotencyKey,
+  getClientAuthHeaders,
+} from "@/utils/clientAuth";
 
 interface ApiPurchaseInvoice {
   _id: number | string;
@@ -203,6 +207,7 @@ export default function ListPurchaseReturnPage() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-idempotency-key": createIdempotencyKey(),
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
@@ -257,8 +262,9 @@ export default function ListPurchaseReturnPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+        className="mb-5 flex justify-start"
       >
+
         <input
           type="text"
           value={searchQuery}
@@ -296,6 +302,9 @@ export default function ListPurchaseReturnPage() {
           </svg>
           Clear
         </button>
+
+        <SearchInput value={searchQuery} onChange={setSearchQuery} />
+
       </form>
 
       {error && (

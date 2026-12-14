@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import SearchInput from "@/components/SearchInput";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface ApiPurchasePayment {
@@ -170,8 +171,9 @@ export default function ListSupplierPaymentPage() {
               search: searchQuery.trim() || undefined,
             });
         }}
-        className="mb-5 flex flex-wrap items-center justify-center gap-3"
+        className="mb-5 flex justify-start"
       >
+
         <input
           type="text"
           value={searchQuery}
@@ -219,6 +221,9 @@ export default function ListSupplierPaymentPage() {
           </svg>
           Clear
         </button>
+
+        <SearchInput value={searchQuery} onChange={setSearchQuery} />
+
       </form>
 
       {error && (

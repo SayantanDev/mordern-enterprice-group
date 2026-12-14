@@ -5,6 +5,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
+import {
+  FieldError,
+  ValidationAlert,
+  ValidationIssue,
+  fieldControlClass,
+  focusValidationField,
+} from "@/components/FormValidation";
 
 interface SupplierOption {
   _id: number;
@@ -56,6 +64,7 @@ function AddOrEditPurchaseInvoiceContent() {
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const now = new Date();
@@ -147,6 +156,25 @@ function AddOrEditPurchaseInvoiceContent() {
     };
   }, [editId]);
 
+  function clearFieldErrors(...keys: string[]) {
+    setFieldErrors((prev) => {
+      if (!keys.some((k) => k in prev)) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  }
+
+  function clearLineErrors() {
+    setFieldErrors((prev) => {
+      const next: Record<string, string> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (k !== "items" && !k.startsWith("line_")) next[k] = v;
+      }
+      return next;
+    });
+  }
+
   function updateLine(idx: number, patch: Partial<PurchaseLine>) {
     setLines((prev) =>
       prev.map((l, i) => {
@@ -157,6 +185,12 @@ function AddOrEditPurchaseInvoiceContent() {
         next.totalAmount = round2(qty * cost);
         return next;
       })
+    );
+    clearFieldErrors(
+      "items",
+      `line_${idx}_item`,
+      `line_${idx}_qty`,
+      `line_${idx}_cost`
     );
   }
 
@@ -177,18 +211,91 @@ function AddOrEditPurchaseInvoiceContent() {
     lines.reduce((s, l) => s + (Number(l.totalAmount) || 0), 0)
   );
 
+  function validateForm(): {
+    errors: Record<string, string>;
+    firstField: string | null;
+  } {
+    const errors: Record<string, string> = {};
+    let firstField: string | null = null;
+
+    if (!supplierId) {
+      errors.supplier = "Please select a supplier";
+      firstField ||= "supplier";
+    }
+    if (!purchaseDate) {
+      errors.purchaseDate = "Purchase Date is required";
+      firstField ||= "purchaseDate";
+    }
+
+    const activeRows = lines
+      .map((l, idx) => ({ l, idx }))
+      .filter(({ l }) => Boolean(l.itemName || l.item));
+
+    if (activeRows.length === 0) {
+      errors.items = "Select at least one item before submitting";
+      errors.line_0_item = "Select an item";
+      firstField ||= "items";
+    } else {
+      for (const { l, idx } of activeRows) {
+        if (!(Number(l.quantity) > 0)) {
+          errors[`line_${idx}_qty`] = "Qty must be greater than 0";
+          firstField ||= "items";
+        }
+        if (Number(l.purchaseCost) < 0) {
+          errors[`line_${idx}_cost`] = "Cost cannot be negative";
+          firstField ||= "items";
+        }
+      }
+    }
+
+    return { errors, firstField };
+  }
+
+  const validationIssues: ValidationIssue[] = [];
+  if (fieldErrors.supplier) {
+    validationIssues.push({
+      field: "supplier",
+      label: "Supplier",
+      message: fieldErrors.supplier,
+    });
+  }
+  if (fieldErrors.purchaseDate) {
+    validationIssues.push({
+      field: "purchaseDate",
+      label: "Purchase Date",
+      message: fieldErrors.purchaseDate,
+    });
+  }
+  if (fieldErrors.items) {
+    validationIssues.push({
+      field: "items",
+      label: "Items",
+      message: fieldErrors.items,
+    });
+  }
+  Object.entries(fieldErrors).forEach(([key, msg]) => {
+    const match = /^line_(\d+)_(qty|cost)$/.exec(key);
+    if (match) {
+      validationIssues.push({
+        field: key,
+        label: `Row ${Number(match[1]) + 1}`,
+        message: msg,
+        targetField: "items",
+      });
+    }
+  });
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!supplierId) {
-      setError("Supplier is required.");
+    const { errors, firstField } = validateForm();
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      if (firstField) focusValidationField(firstField);
       return;
     }
-    if (lines.every((l) => !l.itemName && !l.item)) {
-      setError("Please select at least one Item.");
-      return;
-    }
+    setFieldErrors({});
 
     setSubmitting(true);
     try {
@@ -197,10 +304,15 @@ function AddOrEditPurchaseInvoiceContent() {
         ? `/api/purchase-invoices/${editId}`
         : "/api/purchase-invoices";
       const method = editId ? "PUT" : "POST";
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random()}`;
       const res = await fetch(url, {
         method,
         headers: {
           "Content-Type": "application/json",
+          "x-idempotency-key": idempotencyKey,
           ...getClientAuthHeaders(),
         },
         body: JSON.stringify({
@@ -243,22 +355,29 @@ function AddOrEditPurchaseInvoiceContent() {
         <div className="mb-4 text-xs text-slate-500">Loading purchase invoice...</div>
       )}
 
-      {error && (
-        <div className="mb-5 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
-          {error}
-        </div>
-      )}
+      <ValidationAlert
+        className="mb-5"
+        message={error}
+        issues={validationIssues}
+        onDismiss={() => {
+          setError(null);
+          setFieldErrors({});
+        }}
+      />
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <div className="grid grid-cols-1 gap-x-10 gap-y-4 lg:grid-cols-2">
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Supplier <span className="text-red-500">*</span>
             </label>
-            <div className="col-span-8">
+            <div data-validation-field="supplier" className="col-span-8">
               <SearchableSelect
                 value={supplierId}
-                onChange={setSupplierId}
+                onChange={(val) => {
+                  setSupplierId(val);
+                  clearFieldErrors("supplier");
+                }}
                 options={suppliers.map((s) => ({
                   value: String(s._id),
                   label: s.name,
@@ -266,7 +385,9 @@ function AddOrEditPurchaseInvoiceContent() {
                 }))}
                 placeholder="SELECT SUPPLIER"
                 searchPlaceholder="Search supplier..."
+                invalid={Boolean(fieldErrors.supplier)}
               />
+              <FieldError message={fieldErrors.supplier} />
             </div>
           </div>
 
@@ -279,37 +400,61 @@ function AddOrEditPurchaseInvoiceContent() {
               value={invoiceRef}
               onChange={(e) => setInvoiceRef(e.target.value)}
               placeholder="INVOICE REF NO"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+              className={`col-span-8 h-9 rounded border px-3 text-[12px] ${fieldControlClass(false)}`}
             />
           </div>
 
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-4 text-[12px] font-medium text-slate-700">
+          <div className="grid grid-cols-12 items-start gap-3">
+            <label className="col-span-4 pt-2 text-[12px] font-medium text-slate-700">
               Purchase Date <span className="text-red-500">*</span>
             </label>
-            <input
-              type="date"
-              value={purchaseDate}
-              onChange={(e) => setPurchaseDate(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div data-validation-field="purchaseDate" className="col-span-8">
+              <PremiumDatePicker
+                value={purchaseDate}
+                onChange={(val) => {
+                  setPurchaseDate(val);
+                  clearFieldErrors("purchaseDate");
+                }}
+                placeholder="PURCHASE DATE"
+                ariaLabel="Purchase Date"
+                headerLabel="Purchase Date"
+                rangeStart={purchaseDate}
+                rangeEnd={receivedDate}
+                invalid={Boolean(fieldErrors.purchaseDate)}
+                className="w-full"
+              />
+              <FieldError message={fieldErrors.purchaseDate} />
+            </div>
           </div>
 
           <div className="grid grid-cols-12 items-center gap-3">
             <label className="col-span-4 text-[12px] font-medium text-slate-700">
               Received Date
             </label>
-            <input
-              type="date"
-              value={receivedDate}
-              onChange={(e) => setReceivedDate(e.target.value)}
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div className="col-span-8">
+              <PremiumDatePicker
+                value={receivedDate}
+                onChange={setReceivedDate}
+                placeholder="RECEIVED DATE"
+                ariaLabel="Received Date"
+                headerLabel="Received Date"
+                rangeStart={purchaseDate}
+                rangeEnd={receivedDate}
+                className="w-full"
+              />
+            </div>
           </div>
         </div>
 
         {/* Items Table */}
-        <div className="overflow-x-auto border border-slate-200">
+        <div
+          data-validation-field="items"
+          className={`overflow-x-auto rounded-lg border transition-colors ${
+            fieldErrors.items
+              ? "border-rose-300 ring-2 ring-rose-500/10"
+              : "border-slate-200"
+          }`}
+        >
           <table className="w-full min-w-[760px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
@@ -341,8 +486,12 @@ function AddOrEditPurchaseInvoiceContent() {
                       }))}
                       placeholder="SELECT ITEMS"
                       searchPlaceholder="Search item..."
-                      className="border-transparent"
+                      invalid={Boolean(fieldErrors[`line_${idx}_item`])}
+                      className={
+                        fieldErrors[`line_${idx}_item`] ? "" : "border-transparent"
+                      }
                     />
+                    <FieldError message={fieldErrors[`line_${idx}_item`]} />
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <NumberInput
@@ -350,15 +499,25 @@ function AddOrEditPurchaseInvoiceContent() {
                       blankZero={false}
                       value={line.quantity}
                       onValueChange={(val) => updateLine(idx, { quantity: val })}
-                      className="h-9 w-full px-2 text-[12px] focus:outline-none"
+                      className={`h-9 w-full rounded border px-2 text-[12px] ${
+                        fieldErrors[`line_${idx}_qty`]
+                          ? fieldControlClass(true)
+                          : "border-transparent focus:border-amber-500 focus:outline-none"
+                      }`}
                     />
+                    <FieldError message={fieldErrors[`line_${idx}_qty`]} />
                   </td>
                   <td className="border-r border-slate-200 p-1.5">
                     <NumberInput
                       value={line.purchaseCost}
                       onValueChange={(val) => updateLine(idx, { purchaseCost: val })}
-                      className="h-9 w-full px-2 text-[12px] focus:outline-none"
+                      className={`h-9 w-full rounded border px-2 text-[12px] ${
+                        fieldErrors[`line_${idx}_cost`]
+                          ? fieldControlClass(true)
+                          : "border-transparent focus:border-amber-500 focus:outline-none"
+                      }`}
                     />
+                    <FieldError message={fieldErrors[`line_${idx}_cost`]} />
                   </td>
                   <td className="border-r border-slate-200 bg-slate-200/60 px-3 py-2 font-medium">
                     {line.totalAmount}
@@ -368,9 +527,10 @@ function AddOrEditPurchaseInvoiceContent() {
                       <button
                         type="button"
                         disabled={lines.length <= 1}
-                        onClick={() =>
-                          setLines((prev) => prev.filter((_, i) => i !== idx))
-                        }
+                        onClick={() => {
+                          setLines((prev) => prev.filter((_, i) => i !== idx));
+                          clearLineErrors();
+                        }}
                         className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#dc2626] text-sm font-bold text-white hover:bg-red-700 disabled:opacity-40"
                       >
                         −
@@ -411,9 +571,15 @@ function AddOrEditPurchaseInvoiceContent() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60"
+            className="btn-add h-10 w-full max-w-[260px]"
           >
-            {submitting ? "Submitting..." : "Submit"}
+            {submitting
+              ? editId
+                ? "Updating..."
+                : "Submitting..."
+              : editId
+                ? "Update Purchase"
+                : "Submit Purchase"}
           </button>
         </div>
       </form>

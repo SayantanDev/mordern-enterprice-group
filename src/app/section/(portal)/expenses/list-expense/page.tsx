@@ -3,6 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import ExpenseModal, {
+  type ExpenseCategoryOption,
+  type ExpenseModalTarget,
+} from "@/components/ExpenseModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { useLiveRefresh } from "@/components/RealtimeProvider";
 
 interface ApiExpense {
   _id: number | string;
@@ -10,17 +16,14 @@ interface ApiExpense {
   date?: string;
   expenseDate?: string;
   categoryId?: string;
-  category?: string;
+  category?: number | string | { _id?: number; name?: string };
   categoryName?: string;
   remarks?: string;
   amount?: number | string;
   payee?: string;
   payeeName?: string;
-}
-
-interface Category {
-  id: string;
-  name: string;
+  addedByName?: string;
+  updatedAt?: string;
 }
 
 export default function ListExpensesPage() {
@@ -29,45 +32,65 @@ export default function ListExpensesPage() {
   const [dateTo, setDateTo] = useState("");
 
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit] = useState(20);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
   const [rows, setRows] = useState<ApiExpense[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<ExpenseCategoryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  const [editRow, setEditRow] = useState<ApiExpense | null>(null);
-  const [editSaving, setEditSaving] = useState(false);
+  // Unified Add / Edit popup state
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalTarget, setModalTarget] = useState<ExpenseModalTarget | null>(null);
+
+  // Confirm delete popup state
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   }
 
-  // category options (for edit dropdown)
+  // Load expense categories
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/expense-categories", {
+        const res = await fetch("/api/expense-categories?limit=all", {
           headers: getClientAuthHeaders(),
         });
         const json = await res.json().catch(() => ({}));
         const list = Array.isArray(json)
           ? json
-          : (json.categories ?? json.data ?? []);
+          : json.categories ?? json.data ?? [];
         setCategories(
-          list.map((c: any) => ({
-            id: String(c.id ?? c._id),
-            name: c.name ?? c.category_name ?? "",
+          list.map((c: Record<string, unknown>) => ({
+            id: String(c.id ?? c._id ?? ""),
+            name: String(c.name ?? c.category_name ?? ""),
           })),
         );
       } catch {
         /* ignore */
       }
     })();
+  }, []);
+
+  // Support ?add=1 query param from "Add Expense" menu link
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("add") !== "1") return;
+    window.history.replaceState({}, "", "/section/expenses/list-expense");
+    const t = window.setTimeout(() => {
+      setModalTarget(null);
+      setModalOpen(true);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
 
   const fetchExpenses = useCallback(
@@ -84,7 +107,6 @@ export default function ListExpensesPage() {
         const params = new URLSearchParams({
           page: String(opts?.page ?? page),
           limit: String(opts?.limit ?? limit),
-          sort: "-date",
         });
         if (opts?.search) params.set("search", opts.search);
         if (opts?.dateFrom) params.set("from", opts.dateFrom);
@@ -98,17 +120,18 @@ export default function ListExpensesPage() {
           total?: number;
           pages?: number;
           error?: string;
+          message?: string;
         };
-        if (!res.ok) throw new Error(json.error || "Failed to load expenses");
+        if (!res.ok) {
+          throw new Error(json.error || json.message || "Failed to load expenses");
+        }
 
         const list = json.data || [];
         setRows(list);
         setTotal(Number(json.total ?? list.length));
         setTotalPages(Math.max(1, Number(json.pages ?? 1)));
       } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to load expenses",
-        );
+        setError(err instanceof Error ? err.message : "Failed to load expenses");
       } finally {
         setLoading(false);
       }
@@ -117,13 +140,16 @@ export default function ListExpensesPage() {
   );
 
   useEffect(() => {
-    fetchExpenses({
-      page,
-      limit,
-      search: searchQuery.trim() || undefined,
-      dateFrom,
-      dateTo,
-    });
+    const t = window.setTimeout(() => {
+      void fetchExpenses({
+        page,
+        limit,
+        search: searchQuery.trim() || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      });
+    }, 0);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
 
@@ -145,61 +171,69 @@ export default function ListExpensesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, dateFrom, dateTo]);
 
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editRow) return;
-    const id = String(editRow._id ?? editRow.id);
-    setEditSaving(true);
-    try {
-      const res = await fetch(`/api/expenses/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          ...getClientAuthHeaders(),
-        },
-        body: JSON.stringify({
-          category: editRow.categoryId,
-          amount: Number(editRow.amount),
-          remarks: editRow.remarks,
-        }),
-      });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Failed to update expense");
-      showToast("Expense updated");
-      setEditRow(null);
+  useLiveRefresh(
+    ["expenses", "expense_categories"],
+    () =>
       fetchExpenses({
         page,
         limit,
         search: searchQuery.trim() || undefined,
-        dateFrom,
-        dateTo,
-      });
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Update failed");
-    } finally {
-      setEditSaving(false);
-    }
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      }),
+    { paused: modalOpen || Boolean(deleteTarget) },
+  );
+
+  function openAddModal() {
+    setModalTarget(null);
+    setModalOpen(true);
   }
 
-  async function handleDelete(id: string, label?: string) {
-    if (!window.confirm(`Delete expense ${label || ""}?`)) return;
+  function openEditModal(exp: ApiExpense) {
+    const rowId = String(exp._id ?? exp.id ?? "");
+    const rawCat =
+      typeof exp.category === "object" && exp.category
+        ? exp.category._id
+        : exp.category ?? exp.categoryId;
+    setModalTarget({
+      id: rowId,
+      categoryId: rawCat !== undefined && rawCat !== null ? String(rawCat) : "",
+      amount: exp.amount !== undefined && exp.amount !== null ? String(exp.amount) : "",
+      expenseDate: String(exp.expenseDate || exp.date || ""),
+      remarks: String(exp.remarks || ""),
+      updatedAt: exp.updatedAt ? String(exp.updatedAt) : undefined,
+    });
+    setModalOpen(true);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/expenses/${id}`, {
+      const res = await fetch(`/api/expenses/${deleteTarget.id}`, {
         method: "DELETE",
         headers: getClientAuthHeaders(),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(json.error || "Failed to delete expense");
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error || json.message || "Failed to delete expense");
+      }
       showToast("Expense deleted");
+      setDeleteTarget(null);
       fetchExpenses({
         page,
         limit,
         search: searchQuery.trim() || undefined,
-        dateFrom,
-        dateTo,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
       });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Delete failed");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -213,19 +247,16 @@ export default function ListExpensesPage() {
 
       {/* Header */}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-tight text-slate-900">
+        <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
           List Expense List
         </h1>
-        <a
-          href="/section/expenses/add-expense"
-          className="inline-flex h-10 items-center gap-1.5 rounded-md bg-[#2563eb] px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-        >
+        <button type="button" onClick={openAddModal} className="btn-add">
           <span className="text-base leading-none">+</span>
           <span>Add Expense List</span>
-        </a>
+        </button>
       </div>
 
-      {/* Filter row: SEARCH + DATE FROM + DATE TO + Search */}
+      {/* Filter row: SEARCH + DATE FROM + DATE TO + Clear */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -246,7 +277,7 @@ export default function ListExpensesPage() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
-          className="h-11 flex-1 rounded border border-slate-200 bg-white px-3 text-[13px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+          className="input-premium flex-1"
         />
         <PremiumDatePicker
           value={dateFrom}
@@ -256,7 +287,7 @@ export default function ListExpensesPage() {
           headerLabel="Date From"
           rangeStart={dateFrom}
           rangeEnd={dateTo}
-          className="flex-1"
+          className="w-full sm:w-44"
         />
         <PremiumDatePicker
           value={dateTo}
@@ -266,27 +297,8 @@ export default function ListExpensesPage() {
           headerLabel="Date To"
           rangeStart={dateFrom}
           rangeEnd={dateTo}
-          className="flex-1"
+          className="w-full sm:w-44"
         />
-        {/* <button
-          type="submit"
-          className="inline-flex h-11 items-center justify-center gap-1.5 rounded bg-[#2563eb] px-6 text-[13px] font-semibold text-white transition-colors hover:bg-blue-700"
-        >
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          Search
-        </button> */}
         <button
           type="button"
           onClick={() => {
@@ -319,62 +331,57 @@ export default function ListExpensesPage() {
         </div>
       )}
 
-      {/* Table (fully bordered) */}
-      <div className="overflow-x-auto">
+      {/* Table */}
+      <div className="overflow-x-auto border border-slate-200">
         <table className="w-full min-w-[920px] border-collapse text-left">
           <thead>
-            <tr className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
-              <th className="w-14 border border-slate-200 px-3 py-3" />
-              <th className="border border-slate-200 px-4 py-3">DATE</th>
-              <th className="border border-slate-200 px-4 py-3">CATEGORY</th>
-              <th className="border border-slate-200 px-4 py-3">REMARKS</th>
-              <th className="border border-slate-200 px-4 py-3">AMOUNT</th>
-              <th className="border border-slate-200 px-4 py-3">PAYEE NAME</th>
-              <th className="w-20 border border-slate-200 px-4 py-3 text-center">
-                DELETE
-              </th>
+            <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
+              <th className="w-12 border-r border-slate-200 px-3 py-3 text-center" />
+              <th className="border-r border-slate-200 px-4 py-3">DATE</th>
+              <th className="border-r border-slate-200 px-4 py-3">CATEGORY</th>
+              <th className="border-r border-slate-200 px-4 py-3">REMARKS</th>
+              <th className="border-r border-slate-200 px-4 py-3">AMOUNT</th>
+              <th className="border-r border-slate-200 px-4 py-3">PAYEE NAME</th>
+              <th className="w-20 px-4 py-3 text-center">DELETE</th>
             </tr>
           </thead>
 
-          <tbody className="text-[13px] text-slate-800">
+          <tbody className="divide-y divide-slate-200 text-[12px] text-slate-800">
             {loading ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="border border-slate-200 py-10 text-center text-sm text-slate-500"
-                >
+                <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
                   Loading expenses...
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="border border-slate-200 py-8 text-center text-sm text-slate-500"
-                >
+                <td colSpan={7} className="py-8 text-center text-sm text-slate-500">
                   No expenses found.
                 </td>
               </tr>
             ) : (
               rows.map((exp) => {
                 const rowId = String(exp._id ?? exp.id ?? "");
-                const category = exp.categoryName || exp.category || "-";
-                // console.log("category name is ",exp);
-                const payee = exp.addedByName || "";
+                const catObj =
+                  typeof exp.category === "object" && exp.category
+                    ? exp.category
+                    : undefined;
+                const category =
+                  exp.categoryName || catObj?.name || String(exp.category || "-");
+                const payee = exp.addedByName || exp.payeeName || "";
+                const dateStr =
+                  exp.date ||
+                  (exp.expenseDate ? String(exp.expenseDate).slice(0, 10) : "");
+
                 return (
-                  <tr key={rowId} className="hover:bg-slate-50/60">
-                    {/* Edit pencil */}
-                    <td className="border border-slate-200 px-3 py-4 text-center">
+                  <tr key={rowId} className="hover:bg-slate-50/70">
+                    <td className="border-r border-slate-200 px-3 py-3 text-center">
                       <button
                         type="button"
-                        onClick={() =>
-                          setEditRow({
-                            ...exp,
-                            categoryId: exp.categoryId ?? "",
-                          })
-                        }
+                        onClick={() => openEditModal(exp)}
                         title="Edit expense"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded border border-[#54b800]/40 text-[#54b800] transition hover:bg-[#54b800]/10"
+                        aria-label={`Edit expense ${category}`}
+                        className="inline-flex cursor-pointer items-center justify-center text-[#54b800] hover:opacity-80"
                       >
                         <svg
                           className="h-4 w-4"
@@ -391,30 +398,28 @@ export default function ListExpensesPage() {
                         </svg>
                       </button>
                     </td>
-                    <td className="border border-slate-200 px-4 py-4">
-                      {exp.date ||
-                        (exp.expenseDate
-                          ? String(exp.expenseDate).slice(0, 10)
-                          : "")}
+                    <td className="border-r border-slate-200 px-4 py-3 tabular-nums">
+                      {dateStr}
                     </td>
-                    <td className="border border-slate-200 px-4 py-4 uppercase">
+                    <td className="border-r border-slate-200 px-4 py-3 uppercase">
                       {category}
                     </td>
-                    <td className="border border-slate-200 px-4 py-4">
+                    <td className="border-r border-slate-200 px-4 py-3">
                       {exp.remarks || ""}
                     </td>
-                    <td className="border border-slate-200 px-4 py-4 font-medium">
+                    <td className="border-r border-slate-200 px-4 py-3 font-semibold tabular-nums">
                       {exp.amount ?? ""}
                     </td>
-                    <td className="border border-slate-200 px-4 py-4 uppercase">
+                    <td className="border-r border-slate-200 px-4 py-3 uppercase">
                       {payee}
                     </td>
-                    <td className="border border-slate-200 px-4 py-3 text-center">
+                    <td className="px-4 py-2.5 text-center">
                       <button
                         type="button"
-                        onClick={() => handleDelete(rowId, category)}
+                        onClick={() => setDeleteTarget({ id: rowId, label: category })}
                         title="Delete expense"
-                        className="inline-flex h-9 w-9 items-center justify-center rounded bg-[#dc2626] text-white hover:bg-red-700"
+                        aria-label={`Delete expense ${category}`}
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md bg-[#dc2626] text-white hover:bg-red-700"
                       >
                         <svg
                           className="h-4 w-4"
@@ -458,114 +463,61 @@ export default function ListExpensesPage() {
             type="button"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1 || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Previous
           </button>
-          <button
-            type="button"
-            className="h-8 min-w-[32px] rounded border border-[#2563eb] bg-[#2563eb] px-2.5 font-medium text-white"
-          >
+          <button type="button" className="page-btn-active">
             {page}
           </button>
           <button
             type="button"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages || loading}
-            className="h-8 rounded border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="page-btn"
           >
             Next
           </button>
         </div>
       </div>
 
-      {/* Edit Modal */}
-      {editRow && (
-        <div
-          onClick={() => setEditRow(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-md bg-white p-6 shadow-2xl"
-          >
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Edit Expense</h2>
-              <button
-                type="button"
-                onClick={() => setEditRow(null)}
-                className="text-slate-400 hover:text-slate-700"
-              >
-                ×
-              </button>
-            </div>
-            <form onSubmit={handleSaveEdit} className="space-y-3 text-xs">
-              <div>
-                <label className="mb-1 block font-semibold">Category *</label>
-                <select
-                  value={editRow.categoryId || ""}
-                  onChange={(e) =>
-                    setEditRow((p) =>
-                      p ? { ...p, categoryId: e.target.value } : null,
-                    )
-                  }
-                  className="h-9 w-full rounded border border-slate-300 px-3"
-                >
-                  <option value="">SELECT CATEGORY</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-semibold">Amount *</label>
-                <input
-                  type="number"
-                  step="any"
-                  value={editRow.amount ?? ""}
-                  onChange={(e) =>
-                    setEditRow((p) =>
-                      p ? { ...p, amount: e.target.value } : null,
-                    )
-                  }
-                  className="h-9 w-full rounded border border-slate-300 px-3"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-semibold">Remarks</label>
-                <input
-                  type="text"
-                  value={editRow.remarks || ""}
-                  onChange={(e) =>
-                    setEditRow((p) =>
-                      p ? { ...p, remarks: e.target.value } : null,
-                    )
-                  }
-                  className="h-9 w-full rounded border border-slate-300 px-3"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditRow(null)}
-                  className="rounded border border-slate-300 px-4 py-2 font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={editSaving}
-                  className="rounded bg-[#2563eb] px-5 py-2 font-semibold text-white hover:bg-blue-700"
-                >
-                  {editSaving ? "Saving..." : "Save"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Shared Add / Edit Expense Modal */}
+      {modalOpen && (
+        <ExpenseModal
+          key={modalTarget?.id || "new-expense"}
+          open={modalOpen}
+          expense={modalTarget}
+          categories={categories}
+          onClose={() => {
+            setModalOpen(false);
+            setModalTarget(null);
+          }}
+          onSaved={() =>
+            fetchExpenses({
+              page,
+              limit,
+              search: searchQuery.trim() || undefined,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
+            })
+          }
+          onToast={showToast}
+        />
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Expense"
+        message="Are you sure you want to delete this expense?"
+        highlightText={deleteTarget?.label || undefined}
+        subMessage="This action cannot be undone."
+        confirmLabel={deleting ? "Deleting..." : "Delete"}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

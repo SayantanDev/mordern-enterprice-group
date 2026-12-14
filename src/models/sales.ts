@@ -103,6 +103,7 @@ export interface ISalesInvoice extends BaseFields {
   isReturn: boolean;
   salesReturn?: number;
   isCancel: boolean;
+  isReturning?: boolean;
   staff?: number;
   quotation?: number;
   quotationAddedBy?: number;
@@ -121,6 +122,7 @@ const invoiceSchema = new Schema<ISalesInvoice>({
   isReturn: { type: Boolean, default: false },
   salesReturn: { type: Number, ref: 'SalesReturn' },
   isCancel: { type: Boolean, default: false },
+  isReturning: { type: Boolean, default: false },
   staff: { type: Number, ref: 'Staff' },
   quotation: { type: Number, ref: 'SalesQuotation' },
   quotationAddedBy: { type: Number, ref: 'User' },
@@ -254,6 +256,7 @@ export interface ISalesQuotation extends BaseFields {
   dueAmount: number;
   isPrint: boolean;
   salesInvoice?: number;
+  isConverting?: boolean;
   staff?: number;
 }
 
@@ -270,6 +273,7 @@ const quotationSchema = new Schema<ISalesQuotation>({
   ...totals,
   isPrint: { type: Boolean, default: false },
   salesInvoice: { type: Number, ref: 'SalesInvoice' }, // set once converted
+  isConverting: { type: Boolean, default: false },
   staff: { type: Number, ref: 'Staff' },
 });
 base(quotationSchema);
