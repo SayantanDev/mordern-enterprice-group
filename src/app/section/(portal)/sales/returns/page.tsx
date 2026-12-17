@@ -305,13 +305,13 @@ export default function SalesReturnsPage() {
         className="mb-5 flex justify-start"
       >
 
-        <input
+        {/* <input
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="SEARCH"
           className="input-premium w-full max-w-sm"
-        />
+        /> */}
 
         {/* <button type="submit" className="btn-search">
           <svg
@@ -331,7 +331,7 @@ export default function SalesReturnsPage() {
         </button> */}
 
         {/* 👇 Clear button */}
-        <button
+        {/* <button
           type="button"
           onClick={() => {
             setSearchQuery("");
@@ -354,7 +354,7 @@ export default function SalesReturnsPage() {
             />
           </svg>
           Clear
-        </button>
+        </button> */}
 
         <SearchInput value={searchQuery} onChange={setSearchQuery} />
 
