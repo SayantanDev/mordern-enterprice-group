@@ -72,6 +72,10 @@ const baseInvoices = crud(M.SalesInvoice, {
         const prev = lineObj._id ? prevStatus.get(String(lineObj._id)) : undefined;
         return { ...l, status: (lineObj.status as string | undefined) || prev?.status || 'P' };
       });
+      body.isDelivered =
+        Array.isArray(body.items) &&
+        body.items.length > 0 &&
+        body.items.every((l) => (l as { status?: string }).status === 'D');
     }
     const merged = { ...(existing ? existing.toObject() : {}), ...body };
     Object.assign(body, B.computeTotals((merged.items as { netPrice: number }[]) || [], merged));

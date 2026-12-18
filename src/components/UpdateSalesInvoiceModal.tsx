@@ -276,15 +276,21 @@ export default function UpdateSalesInvoiceModal({
 
   function handleItemSelect(index: number, selectedName: string) {
     const found = catalogItems.find((c) => c.name === selectedName);
+    const changed = lines[index]?.itemName !== selectedName;
     if (found) {
       updateLine(index, {
         item: found._id,
         itemName: found.name,
         unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
         wholesalePrice: Number(found.wholesalePrice) || 0,
+        ...(changed ? { status: "P" } : {}),
       });
     } else {
-      updateLine(index, { item: undefined, itemName: selectedName });
+      updateLine(index, {
+        item: undefined,
+        itemName: selectedName,
+        ...(changed ? { status: "P" } : {}),
+      });
     }
   }
 
@@ -754,7 +760,7 @@ export default function UpdateSalesInvoiceModal({
       {
         ...line,
         _id: undefined,      // new row, not the same DB line
-        cuttingSize: "",     // cleared
+        status: "P",         // new row always starts as PENDING
         description: "",     // cleared
         height: 0,           // cleared
         width: 0,            // cleared

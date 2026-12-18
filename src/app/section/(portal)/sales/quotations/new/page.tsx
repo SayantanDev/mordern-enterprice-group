@@ -752,7 +752,7 @@ function AddOrEditSalesQuotationContent() {
                           onClick={() =>
                             setLines((prev) => [
                               ...prev.slice(0, idx + 1),
-                              calcLine({ ...line, cuttingSize: "", description: "", height: 0, width: 0, area: 0, fromGodown: 0, fromShop: 0 }, false),
+                              calcLine({ ...line, description: "", height: 0, width: 0, area: 0, fromGodown: 0, fromShop: 0 }, false),
                               ...prev.slice(idx + 1),
                             ])
                           }
