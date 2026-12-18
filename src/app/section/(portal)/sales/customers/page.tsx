@@ -416,6 +416,7 @@ export default function ListCustomersPage() {
             ) : (
               displayedRows.map((cust) => {
                 const rowId = String(cust._id ?? cust.id ?? "");
+                const isCreditCustomer = cust.type === "CREDIT";
                 return (
                   <tr key={rowId} className="hover:bg-slate-50/70">
                     <td className="border-r border-slate-200 px-3 py-3 text-center">
@@ -441,7 +442,13 @@ export default function ListCustomersPage() {
                       </button>
                     </td>
                     <td className="border-r border-slate-200 px-3 py-3 uppercase">
-                      {cust.name || "-"}
+                      {isCreditCustomer ? (
+                        <span className="inline-block rounded-sm bg-[#dc2626] px-2 py-0.5 font-medium text-white">
+                          {cust.name || "-"}
+                        </span>
+                      ) : (
+                        cust.name || "-"
+                      )}
                     </td>
                     <td className="border-r border-slate-200 px-3 py-3">
                       {cust.mobile || ""}

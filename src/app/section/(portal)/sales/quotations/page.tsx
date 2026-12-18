@@ -10,6 +10,7 @@ import SearchableSelect from "@/components/SearchableSelect";
 import BrandLogo from "@/components/BrandLogo";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import UpdateSalesQuotationModal from "@/components/UpdateSalesQuotationModal";
+import PremiumDatePicker from "@/components/PremiumDatePicker";
 
 import { downloadBillPdf } from "@/utils/downloadBillPdf";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
@@ -135,8 +136,19 @@ function formatTxnDate(iso?: string): string {
 }
 
 export default function ListSalesQuotationPage() {
+  const [searchField, setSearchField] = useState<
+    | "quotationNo"
+    | "customerName"
+    | "customerMobile"
+    | "referredBy"
+    | "total"
+    | "generatedBy"
+  >("quotationNo");
   const [searchQuery, setSearchQuery] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [referredByFilter, setReferredByFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "CONVERT" | "INVOICED">("");
   const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
 
   const [page, setPage] = useState(1);
@@ -206,6 +218,8 @@ export default function ListSalesQuotationPage() {
       limit?: number;
       search?: string;
       referredBy?: string;
+      from?: string;
+      to?: string;
     }) => {
       setLoading(true);
       setError(null);
@@ -219,6 +233,8 @@ export default function ListSalesQuotationPage() {
         });
         if (opts?.search) params.set("search", opts.search);
         if (opts?.referredBy) params.set("referredBy", opts.referredBy);
+        if (opts?.from) params.set("from", opts.from);
+        if (opts?.to) params.set("to", opts.to);
 
         const res = await fetch(`/api/sales-quotations?${params.toString()}`, {
           headers: getClientAuthHeaders(),
@@ -252,6 +268,8 @@ export default function ListSalesQuotationPage() {
       limit,
       search: searchQuery.trim() || undefined,
       referredBy: referredByFilter || undefined,
+      from: dateFrom || undefined,
+      to: dateTo || undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
@@ -264,6 +282,8 @@ export default function ListSalesQuotationPage() {
         limit,
         search: searchQuery.trim() || undefined,
         referredBy: referredByFilter || undefined,
+        from: dateFrom || undefined,
+        to: dateTo || undefined,
       }),
     {
       paused: Boolean(editQuotationId || viewQuotation || convertTarget),
@@ -291,12 +311,14 @@ export default function ListSalesQuotationPage() {
           limit,
           search: q || undefined,
           referredBy: referredByFilter || undefined,
+          from: dateFrom || undefined,
+          to: dateTo || undefined,
         });
       }
     }, 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, referredByFilter]);
+  }, [searchQuery, searchField, referredByFilter, dateFrom, dateTo]);
 
   async function openQuotationModal(id: string) {
     setViewQuotation(null);
@@ -406,75 +428,119 @@ export default function ListSalesQuotationPage() {
 
       {/* Filter Bar */}
       <form
-  onSubmit={(e) => {
-    e.preventDefault();
-    if (page !== 1) setPage(1);
-    else
-      fetchQuotations({
-        page: 1,
-        limit,
-        search: searchQuery.trim() || undefined,
-        referredBy: referredByFilter || undefined,
-      });
-  }}
-  className="mb-5 flex flex-wrap items-center justify-center gap-3"
->
-  <input
-    type="text"
-    value={searchQuery}
-    onChange={(e) => setSearchQuery(e.target.value)}
-    placeholder="SEARCH"
-    className="input-premium min-w-[220px] max-w-xs flex-1"
-  />
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (page !== 1) setPage(1);
+          else
+            fetchQuotations({
+              page: 1,
+              limit,
+              search: searchQuery.trim() || undefined,
+              referredBy: referredByFilter || undefined,
+              from: dateFrom || undefined,
+              to: dateTo || undefined,
+            });
+        }}
+        className="mb-5 flex flex-wrap items-center gap-3"
+      >
+        <select
+          value={searchField}
+          onChange={(e) =>
+            setSearchField(
+              e.target.value as
+                | "quotationNo"
+                | "customerName"
+                | "customerMobile"
+                | "referredBy"
+                | "total"
+                | "generatedBy",
+            )
+          }
+          className="input-premium min-w-[155px] font-medium text-slate-700"
+        >
+          <option value="quotationNo">QUOTATION NO</option>
+          <option value="customerName">CUSTOMER NAME</option>
+          <option value="customerMobile">CUSTOMER MOBILE</option>
+          <option value="referredBy">REFERRED BY</option>
+          <option value="total">TOTAL</option>
+          <option value="generatedBy">GENERATED BY</option>
+        </select>
 
-  <div className="min-w-[200px]">
-    <SearchableSelect
-      value={referredByFilter}
-      onChange={setReferredByFilter}
-      options={[
-        { value: "", label: "SELECT REFERRED BY" },
-        ...referrers.map((r) => ({
-          value: String(r._id),
-          label: r.name,
-        })),
-      ]}
-      placeholder="SELECT REFERRED BY"
-      searchPlaceholder="Search referred by..."
-    />
-  </div>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="SEARCH"
+          className="input-premium min-w-[200px] flex-1"
+        />
 
-  <button type="submit" className="btn-search">
-    <svg
-      className="h-3.5 w-3.5"
-      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round"
-        d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
-    </svg>
-    Search
-  </button>
+        <PremiumDatePicker
+          value={dateFrom}
+          onChange={setDateFrom}
+          placeholder="DATE FROM"
+          ariaLabel="Date From"
+          headerLabel="Date From"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="w-40"
+        />
 
-  {/* 👇 Clear button */}
-  <button
-    type="button"
-    onClick={() => {
-      setSearchQuery("");
-      setReferredByFilter("");
-      if (page !== 1) setPage(1);
-      else fetchQuotations({ page: 1, limit });
-    }}
-    className="btn-search"
-  >
-    <svg
-      className="h-3.5 w-3.5"
-      fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}
-    >
-      <path strokeLinecap="round" strokeLinejoin="round"
-        d="M6 18L18 6M6 6l12 12" />
-    </svg>
-    Clear
-  </button>
-</form>
+        <PremiumDatePicker
+          value={dateTo}
+          onChange={setDateTo}
+          placeholder="DATE TO"
+          ariaLabel="Date To"
+          headerLabel="Date To"
+          rangeStart={dateFrom}
+          rangeEnd={dateTo}
+          className="w-40"
+        />
+
+        <div className="min-w-[180px]">
+          <SearchableSelect
+            value={referredByFilter}
+            onChange={setReferredByFilter}
+            options={[
+              { value: "", label: "SELECT REFERRED BY" },
+              ...referrers.map((r) => ({
+                value: String(r._id),
+                label: r.name,
+              })),
+            ]}
+            placeholder="SELECT REFERRED BY"
+            searchPlaceholder="Search referred by..."
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as "" | "CONVERT" | "INVOICED")
+          }
+          className="input-premium min-w-[140px] font-medium text-slate-700"
+        >
+          <option value="">ALL STATUS</option>
+          <option value="CONVERT">CONVERT</option>
+          <option value="INVOICED">INVOICED</option>
+        </select>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSearchField("quotationNo");
+            setSearchQuery("");
+            setDateFrom("");
+            setDateTo("");
+            setReferredByFilter("");
+            setStatusFilter("");
+            if (page !== 1) setPage(1);
+            else fetchQuotations({ page: 1, limit });
+          }}
+          className="btn-search"
+        >
+          Clear
+        </button>
+      </form>
 
       {error && (
         <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-medium text-red-700">
@@ -629,17 +695,73 @@ export default function ListSalesQuotationPage() {
                   Loading quotations...
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={10}
-                  className="py-8 text-center text-sm text-slate-500"
-                >
-                  No quotations found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
+            ) : (() => {
+              const displayedRows = rows.filter((row) => {
+                if (statusFilter === "INVOICED" && !row.salesInvoice) return false;
+                if (statusFilter === "CONVERT" && row.salesInvoice) return false;
+
+                const q = searchQuery.trim().toLowerCase();
+                if (!q) return true;
+
+                const custObj =
+                  typeof row.customer === "object" && row.customer
+                    ? row.customer
+                    : undefined;
+                const refObj =
+                  typeof row.referredBy === "object" && row.referredBy
+                    ? row.referredBy
+                    : undefined;
+                const addedByObj =
+                  typeof row.addedBy === "object" && row.addedBy
+                    ? row.addedBy
+                    : undefined;
+
+                switch (searchField) {
+                  case "quotationNo":
+                    return (row.quotationNo || "").toLowerCase().includes(q);
+                  case "customerName":
+                    return (row.customerName || custObj?.name || "")
+                      .toLowerCase()
+                      .includes(q);
+                  case "customerMobile":
+                    return (row.customerMobile || custObj?.mobile || "")
+                      .toLowerCase()
+                      .includes(q);
+                  case "referredBy":
+                    return (row.referredByName || refObj?.name || "")
+                      .toLowerCase()
+                      .includes(q);
+                  case "total":
+                    return String(row.payableAmount ?? row.grandTotal ?? 0)
+                      .toLowerCase()
+                      .includes(q);
+                  case "generatedBy":
+                    return (
+                      addedByObj?.fullName ||
+                      addedByObj?.username ||
+                      ""
+                    )
+                      .toLowerCase()
+                      .includes(q);
+                  default:
+                    return true;
+                }
+              });
+
+              if (displayedRows.length === 0) {
+                return (
+                  <tr>
+                    <td
+                      colSpan={10}
+                      className="py-8 text-center text-sm text-slate-500"
+                    >
+                      No quotations found.
+                    </td>
+                  </tr>
+                );
+              }
+
+              return displayedRows.map((row) => {
                 const rowId = String(row._id ?? row.id ?? "");
                 const custObj =
                   typeof row.customer === "object" && row.customer
@@ -814,8 +936,8 @@ export default function ListSalesQuotationPage() {
                     </td>
                   </tr>
                 );
-              })
-            )}
+              });
+            })()}
           </tbody>
         </table>
       </div>

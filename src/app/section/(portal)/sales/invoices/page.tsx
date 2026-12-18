@@ -50,6 +50,8 @@ const LINE_STATUS_OPTIONS = [
   { value: "RD", label: "READY TO DELIVER" },
   { value: "D", label: "DELIVERED" },
   { value: "N", label: "NOT IN STOCK" },
+  { value: "DS", label: "DELIVERY FROM SHOP" },
+  { value: "DI", label: "DELIVERY FROM INDUSTRIAL" },
 ];
 
 interface StatusModalLine {
@@ -888,6 +890,8 @@ if (deliveryFilter === "PENDING" && fullyDelivered) return false;
                     ? "border-[#54b800]/60 text-[#3f8f00]"
                     : "border-blue-500/60 text-blue-600";
 
+                const isCreditCustomer = inv.invoiceBadgeColor === "blue";
+
                 return (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
                     <td className="border-r border-slate-200 px-3 py-3.5 text-center">
@@ -936,7 +940,11 @@ if (deliveryFilter === "PENDING" && fullyDelivered) return false;
                             customerName: inv.customerName,
                           },
                         ).toString()}`}
-                        className="font-medium text-slate-800 underline-offset-2 hover:text-blue-600 hover:underline"
+                        className={
+                          isCreditCustomer
+                            ? "inline-block rounded-sm bg-[#dc2626] px-2 py-0.5 font-medium text-white hover:bg-red-700"
+                            : "font-medium text-slate-800 underline-offset-2 hover:text-blue-600 hover:underline"
+                        }
                       >
                         {inv.customerName}
                       </Link>

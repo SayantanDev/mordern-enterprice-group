@@ -14,6 +14,7 @@ import PremiumDatePicker from "@/components/PremiumDatePicker";
 interface CatalogItem {
   _id: number;
   name: string;
+  type?: string;
   salesPrice?: number;
   salePrice?: number;
   wholesalePrice?: number;
@@ -148,7 +149,7 @@ export default function UpdateSalesInvoiceModal({
         const [invRes, itemsRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
           fetch(
-            "/api/items?limit=all&withStock=1&fields=name,salesPrice,wholesalePrice,openingStock,shopStock",
+            "/api/items?limit=all&withStock=1&fields=name,type,salesPrice,wholesalePrice,openingStock,shopStock",
             { headers },
           ),
         ]);
@@ -565,11 +566,13 @@ export default function UpdateSalesInvoiceModal({
                       const matchedItem = catalogItems.find(
                         (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
                       );
+                      const isAccessories =
+                        String(matchedItem?.type || "").toUpperCase() === "ACCESSORIES";
                       const orig = matchedItem ? (origStockByItem[matchedItem._id] || { g: 0, s: 0 }) : { g: 0, s: 0 };
                       const gAvail = (matchedItem?.godownStock ?? 0) + orig.g;
                       const sAvail = (matchedItem?.shopStock ?? 0) + orig.s;
-                      const overG = line.fromGodown > gAvail;
-                      const overS = line.fromShop > sAvail;
+                      const overG = isAccessories && line.fromGodown > gAvail;
+                      const overS = isAccessories && line.fromShop > sAvail;
                       return (
                         <tr key={idx}>
                           {/* ITEM NAME */}

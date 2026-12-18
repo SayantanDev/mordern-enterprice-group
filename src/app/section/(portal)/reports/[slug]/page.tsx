@@ -58,6 +58,8 @@ const ITEM_STATUS_FILTER_OPTIONS = [
   { value: "RD", label: "READY TO DELIVER" },
   { value: "D", label: "DELIVERED" },
   { value: "N", label: "NOT IN STOCK" },
+  { value: "DS", label: "DELIVERY FROM SHOP" },
+  { value: "DI", label: "DELIVERY FROM INDUSTRIAL" },
 ];
 
 function getItemStatusRowClass(status: unknown): string {
@@ -72,6 +74,10 @@ function getItemStatusRowClass(status: unknown): string {
       return "bg-emerald-100 text-emerald-900";
     case "N":
       return "bg-red-100 text-red-900";
+    case "DS":
+      return "bg-cyan-100 text-cyan-900";
+    case "DI":
+      return "bg-amber-100 text-amber-900";
     default:
       return "hover:bg-slate-50/70";
   }

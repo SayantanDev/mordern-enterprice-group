@@ -8,6 +8,8 @@ export const LINE_STATUS: Record<string, string> = {
   RD: 'READY TO DELIVER',
   D: 'DELIVERED',
   N: 'NOT IN STOCK',
+  DS: 'DELIVERY FROM SHOP',
+  DI: 'DELIVERY FROM INDUSTRIAL',
 };
 
 export interface ISalesLine {
@@ -136,9 +138,15 @@ invoiceSchema.index({ customer: 1, invoiceDate: -1 });
 invoiceSchema.index({ 'items.status': 1 });
 
 const existingInvoiceModel = mongoose.models.SalesInvoice;
+const existingInvItemsSchema = (
+  existingInvoiceModel?.schema.path('items') as unknown as {
+    schema?: { path: (p: string) => { options?: { enum?: string[] } } | undefined };
+  }
+)?.schema;
 if (
   existingInvoiceModel &&
-  !(existingInvoiceModel.schema.path('items') as unknown as { schema?: Schema })?.schema?.path('fromShop')
+  (!existingInvItemsSchema?.path('fromShop') ||
+    !existingInvItemsSchema?.path('status')?.options?.enum?.includes('DS'))
 ) {
   delete mongoose.models.SalesInvoice;
 }
@@ -289,9 +297,15 @@ const quotationSchema = new Schema<ISalesQuotation>({
 base(quotationSchema);
 
 const existingQuotationModel = mongoose.models.SalesQuotation;
+const existingQuotItemsSchema = (
+  existingQuotationModel?.schema.path('items') as unknown as {
+    schema?: { path: (p: string) => { options?: { enum?: string[] } } | undefined };
+  }
+)?.schema;
 if (
   existingQuotationModel &&
-  !(existingQuotationModel.schema.path('items') as unknown as { schema?: Schema })?.schema?.path('fromShop')
+  (!existingQuotItemsSchema?.path('fromShop') ||
+    !existingQuotItemsSchema?.path('status')?.options?.enum?.includes('DS'))
 ) {
   delete mongoose.models.SalesQuotation;
 }
