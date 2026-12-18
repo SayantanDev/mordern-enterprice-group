@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { SalesInvoiceRow } from "@/data/salesDemo";
-type SalesInvoiceTableRow = SalesInvoiceRow & { hasMixedStatuses?: boolean };
+type SalesInvoiceTableRow = SalesInvoiceRow & {
+  hasMixedStatuses?: boolean;
+  lineStatuses?: string[];
+};
 import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
 import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
 import PayNowModal, { type PayNowModalTarget } from "@/components/PayNowModal";
@@ -50,6 +53,8 @@ const LINE_STATUS_OPTIONS = [
   { value: "RD", label: "READY TO DELIVER" },
   { value: "D", label: "DELIVERED" },
   { value: "N", label: "NOT IN STOCK" },
+  { value: "DS", label: "DELIVERY FROM SHOP" },
+  { value: "DI", label: "DELIVERY FROM INDUSTRIAL" },
 ];
 
 interface StatusModalLine {
@@ -121,7 +126,14 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
   const lineStatuses = Array.isArray(doc.items)
     ? doc.items.map((it) => String(it.status || "P").toUpperCase())
     : [];
-  const hasMixedStatuses = new Set(lineStatuses).size > 1;
+  const uniqueStatuses = new Set(lineStatuses);
+  const isOnlyDeliveredAndPending =
+    uniqueStatuses.size === 2 && uniqueStatuses.has("D") && uniqueStatuses.has("P");
+  const hasMixedStatuses = uniqueStatuses.size > 1 && !isOnlyDeliveredAndPending;
+  const statusDelivered =
+    lineStatuses.length > 0
+      ? lineStatuses.every((s) => s === "D")
+      : Boolean(doc.isDelivered);
 
   return {
     id: String(doc._id ?? doc.id ?? ""),
@@ -135,8 +147,9 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
     total,
     due,
     invoiceStatus,
-    statusDelivered: Boolean(doc.isDelivered),
+    statusDelivered,
     hasMixedStatuses,
+    lineStatuses,
     txnDate: formatTxnDate(doc.invoiceDate),
     staffPrimary: staffPrimary.toUpperCase(),
     staffSecondary: staffSecondary ? staffSecondary.toUpperCase() : undefined,
@@ -158,9 +171,7 @@ export default function SalesInvoicesPage() {
   const [paymentFilter, setPaymentFilter] = useState<
     "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE"
   >("");
-  const [deliveryFilter, setDeliveryFilter] = useState<
-    "" | "DELIVERED" | "PENDING"
-  >("");
+  const [deliveryFilter, setDeliveryFilter] = useState<string>("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [total, setTotal] = useState(0);
@@ -460,15 +471,20 @@ export default function SalesInvoicesPage() {
         }
       }
 
-      const hasMixedStatuses =
-        new Set(
-          statusModal.lines.map((l) => String(l.status || "P").toUpperCase()),
-        ).size > 1;
+      const updatedStatuses = statusModal.lines.map((l) =>
+        String(l.status || "P").toUpperCase(),
+      );
+      const hasMixedStatuses = new Set(updatedStatuses).size > 1;
 
       setInvoices((prev) =>
         prev.map((inv) =>
           inv.id === statusModal.invoiceId
-            ? { ...inv, statusDelivered: latestDelivered, hasMixedStatuses }
+            ? {
+                ...inv,
+                statusDelivered: latestDelivered,
+                hasMixedStatuses,
+                lineStatuses: updatedStatuses,
+              }
             : inv,
         ),
       );
@@ -521,12 +537,16 @@ export default function SalesInvoicesPage() {
       }
     }
 
-    // ── Delivery status filter ──
-// DELIVERED = every item delivered (not mixed)
-// PENDING   = any item still not delivered (includes mixed)
-const fullyDelivered = inv.statusDelivered && !inv.hasMixedStatuses;
-if (deliveryFilter === "DELIVERED" && !fullyDelivered) return false;
-if (deliveryFilter === "PENDING" && fullyDelivered) return false;
+    // ── Line / Delivery status filter ──
+    if (deliveryFilter) {
+      if (deliveryFilter === "D") {
+        if (!inv.statusDelivered) return false;
+      } else if (inv.lineStatuses && inv.lineStatuses.length > 0) {
+        if (!inv.lineStatuses.includes(deliveryFilter)) return false;
+      } else if (deliveryFilter !== "P" || inv.statusDelivered) {
+        return false;
+      }
+    }
 
     // ── Text search by selected field ──
     const q = searchQuery.trim().toLowerCase();
@@ -671,14 +691,15 @@ if (deliveryFilter === "PENDING" && fullyDelivered) return false;
         {/* Delivery Status filter */}
         <select
           value={deliveryFilter}
-          onChange={(e) =>
-            setDeliveryFilter(e.target.value as "" | "DELIVERED" | "PENDING")
-          }
+          onChange={(e) => setDeliveryFilter(e.target.value)}
           className="input-premium min-w-[160px] font-medium text-slate-700"
         >
           <option value="">ALL STATUS</option>
-          <option value="DELIVERED">DELIVERED</option>
-          <option value="PENDING">PENDING</option>
+          {LINE_STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
         </select>
         <button
           type="button"
@@ -888,6 +909,8 @@ if (deliveryFilter === "PENDING" && fullyDelivered) return false;
                     ? "border-[#54b800]/60 text-[#3f8f00]"
                     : "border-blue-500/60 text-blue-600";
 
+                const isCreditCustomer = inv.invoiceBadgeColor === "blue";
+
                 return (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
                     <td className="border-r border-slate-200 px-3 py-3.5 text-center">
@@ -936,7 +959,11 @@ if (deliveryFilter === "PENDING" && fullyDelivered) return false;
                             customerName: inv.customerName,
                           },
                         ).toString()}`}
-                        className="font-medium text-slate-800 underline-offset-2 hover:text-blue-600 hover:underline"
+                        className={
+                          isCreditCustomer
+                            ? "inline-block rounded-sm bg-[#dc2626] px-2 py-0.5 font-medium text-white hover:bg-red-700"
+                            : "font-medium text-slate-800 underline-offset-2 hover:text-blue-600 hover:underline"
+                        }
                       >
                         {inv.customerName}
                       </Link>

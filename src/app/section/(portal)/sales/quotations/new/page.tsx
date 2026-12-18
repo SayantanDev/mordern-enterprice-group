@@ -24,6 +24,7 @@ interface ReferredByOption {
 interface CatalogItem {
   _id: number;
   name: string;
+  type?: string;
   uom?: { _id?: number; name?: string; shortName?: string } | string;
   salesPrice?: number;
   salePrice?: number;
@@ -114,6 +115,9 @@ function AddOrEditSalesQuotationContent() {
 
   const [referredById, setReferredById] = useState("");
   const [customerId, setCustomerId] = useState("");
+  const [creatingNewCustomer, setCreatingNewCustomer] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerType, setNewCustomerType] = useState<"" | "CASH" | "CREDIT">("");
   const [contact, setContact] = useState("");
   const [gstNo, setGstNo] = useState("");
   const [address, setAddress] = useState("");
@@ -159,7 +163,7 @@ function AddOrEditSalesQuotationContent() {
         r.ok ? r.json() : { data: [] },
       ),
       fetch(
-        "/api/items?limit=all&populate=1&withStock=1&fields=name,uom,salesPrice,wholesalePrice,openingStock,shopStock",
+        "/api/items?limit=all&populate=1&withStock=1&fields=name,type,uom,salesPrice,wholesalePrice,openingStock,shopStock",
         { headers },
       ).then((r) => (r.ok ? r.json() : { data: [] })),
     ])
@@ -258,6 +262,9 @@ function AddOrEditSalesQuotationContent() {
   }, [editId]);
 
   function handleCustomerChange(val: string) {
+    setCreatingNewCustomer(false);
+    setNewCustomerName("");
+    setNewCustomerType("");
     setCustomerId(val);
     const found = customers.find((c) => String(c._id) === val);
     if (found) {
@@ -307,7 +314,12 @@ function AddOrEditSalesQuotationContent() {
 
     // ── validation ──
     const errs: Record<string, string> = {};
-    if (!customerId) errs.customer = "Customer is required";
+    if (creatingNewCustomer) {
+      if (!newCustomerName.trim()) errs.newCustomerName = "Customer Name is required";
+      if (!newCustomerType) errs.newCustomerType = "Type is required";
+    } else if (!customerId) {
+      errs.customer = "Customer is required";
+    }
     lines.forEach((l, i) => {
       if (!l.itemName && !l.item) errs[`line_${i}_item`] = "Item required";
     });
@@ -334,8 +346,15 @@ function AddOrEditSalesQuotationContent() {
         ...(referredById
           ? { referredBy: Number(referredById), referredByName: refObj?.name }
           : {}),
-        customer: Number(customerId),
-        customerName: custObj?.name,
+        ...(creatingNewCustomer
+          ? {
+              customerName: newCustomerName.trim().toUpperCase(),
+              customerType: newCustomerType || "CASH",
+            }
+          : {
+              customer: Number(customerId),
+              customerName: custObj?.name,
+            }),
         customerMobile: contact.trim(),
         gstNo: gstNo.trim(),
         address: address.trim(),
@@ -441,6 +460,21 @@ function AddOrEditSalesQuotationContent() {
                 placeholder="SELECT CUSTOMER"
                 searchPlaceholder="Search customer..."
                 className={fieldErrors.customer ? "border-red-400" : ""}
+                footerAction={{
+                  label: "Create new Customer",
+                  onClick: () => {
+                    setCreatingNewCustomer(true);
+                    setCustomerId("");
+                    setContact("");
+                    setAddress("");
+                    setGstNo("");
+                    setFieldErrors((prev) => {
+                      const n = { ...prev };
+                      delete n.customer;
+                      return n;
+                    });
+                  },
+                }}
               />
               <FieldError message={fieldErrors.customer} />
             </div>
@@ -467,6 +501,61 @@ function AddOrEditSalesQuotationContent() {
               className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
             />
           </div>
+
+          {creatingNewCustomer && (
+            <>
+              <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
+                <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                  Customer Name <span className="text-red-500">*</span>
+                </label>
+                <div className="col-span-8">
+                  <input
+                    type="text"
+                    value={newCustomerName}
+                    onChange={(e) => {
+                      setNewCustomerName(e.target.value);
+                      setFieldErrors((prev) => {
+                        const n = { ...prev };
+                        delete n.newCustomerName;
+                        return n;
+                      });
+                    }}
+                    placeholder="CUSTOMER NAME"
+                    className={`h-9 w-full rounded border bg-white px-3 text-[12px] uppercase text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none ${
+                      fieldErrors.newCustomerName ? "border-red-400" : "border-slate-200"
+                    }`}
+                  />
+                  <FieldError message={fieldErrors.newCustomerName} />
+                </div>
+              </div>
+              <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
+                <label className="col-span-3 text-[12px] font-medium text-slate-700">
+                  Type <span className="text-red-500">*</span>
+                </label>
+                <div className="col-span-9">
+                  <select
+                    value={newCustomerType}
+                    onChange={(e) => {
+                      setNewCustomerType(e.target.value as "" | "CASH" | "CREDIT");
+                      setFieldErrors((prev) => {
+                        const n = { ...prev };
+                        delete n.newCustomerType;
+                        return n;
+                      });
+                    }}
+                    className={`h-9 w-full rounded border bg-white px-3 text-[12px] text-slate-800 focus:border-[#6d3bd6] focus:outline-none ${
+                      fieldErrors.newCustomerType ? "border-red-400" : "border-slate-200"
+                    }`}
+                  >
+                    <option value="">SELECT TYPE</option>
+                    <option value="CASH">CASH</option>
+                    <option value="CREDIT">CREDIT</option>
+                  </select>
+                  <FieldError message={fieldErrors.newCustomerType} />
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Address, Quotation Date, Due Date */}
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-6">
@@ -559,10 +648,12 @@ function AddOrEditSalesQuotationContent() {
                 const matchedItem = catalogItems.find(
                   (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
                 );
+                const isAccessories =
+                  String(matchedItem?.type || "").toUpperCase() === "ACCESSORIES";
                 const gAvail = matchedItem?.godownStock ?? 0;
                 const sAvail = matchedItem?.shopStock ?? 0;
-                const overG = line.fromGodown > gAvail;
-                const overS = line.fromShop > sAvail;
+                const overG = isAccessories && line.fromGodown > gAvail;
+                const overS = isAccessories && line.fromShop > sAvail;
                 return (
                   <tr key={idx}>
                     {/* ITEM */}
@@ -661,7 +752,7 @@ function AddOrEditSalesQuotationContent() {
                           onClick={() =>
                             setLines((prev) => [
                               ...prev.slice(0, idx + 1),
-                              calcLine({ ...line, cuttingSize: "", description: "", height: 0, width: 0, area: 0, fromGodown: 0, fromShop: 0 }, false),
+                              calcLine({ ...line, description: "", height: 0, width: 0, area: 0, fromGodown: 0, fromShop: 0 }, false),
                               ...prev.slice(idx + 1),
                             ])
                           }

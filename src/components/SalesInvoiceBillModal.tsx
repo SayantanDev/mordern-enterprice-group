@@ -4,6 +4,7 @@ import { downloadBillPdf } from "@/utils/downloadBillPdf";
 import React, { useEffect, useRef, useState } from "react";
 import BrandLogo from "./BrandLogo";
 import ConfirmDialog from "./ConfirmDialog";
+import AssignStaffModal from "./AssignStaffModal";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface BillLine {
@@ -33,6 +34,7 @@ interface BillInvoice {
   payableAmount?: number;
   dueAmount?: number;
   isCancel?: boolean;
+  staff?: { _id?: number; name?: string } | number;
 }
 
 interface CompanyInfo {
@@ -122,6 +124,7 @@ export default function SalesInvoiceBillModal({
     email: "MODERNENTERPRISESLG@GMAIL.COM",
   });
   const [staffMode, setStaffMode] = useState(false);
+  const [assignStaffOpen, setAssignStaffOpen] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -315,7 +318,7 @@ export default function SalesInvoiceBillModal({
               <button
                 type="button"
                 disabled={loading || !invoice}
-                onClick={() => triggerPrint(true)}
+                onClick={() => setAssignStaffOpen(true)}
                 className="btn-search px-4"
               >
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -428,6 +431,9 @@ export default function SalesInvoiceBillModal({
                       {staffMode && (
                         <span className="font-semibold uppercase text-slate-600">
                           STAFF COPY
+                          {typeof invoice.staff === "object" && invoice.staff?.name
+                            ? ` — CUTTER : ${invoice.staff.name}`
+                            : ""}
                         </span>
                       )}
                     </div>
@@ -474,7 +480,7 @@ export default function SalesInvoiceBillModal({
 
                     <tbody>
                       {lines.map((line, idx) => (
-                        <tr key={line._id || idx} className="align-top">
+                        <tr key={line._id || idx} className="border-b border-black align-top">
                           <td className="border-r border-black px-2 py-2">
                             {idx + 1}
                           </td>
@@ -515,17 +521,27 @@ export default function SalesInvoiceBillModal({
                         </tr>
                       ))}
 
-                      {/* Vertical spacer row to match tall bill layout */}
-                      <tr className="h-24 print:h-12">
-                        <td className="border-r border-black" />
-                        <td className="border-r border-black" />
-                        <td className="border-r border-black" />
-                        {!staffMode && <td className="border-r border-black" />}
-                        {!staffMode && <td className="border-r border-black" />}
-                        <td className="border-r border-black" />
-                        <td className="border-r border-black" />
-                        {!staffMode && <td />}
-                      </tr>
+                      {/* Ruled empty rows to match lined bill layout */}
+                      {(() => {
+                        const emptyCount = Math.max(0, 5 - lines.length);
+                        return Array.from({ length: emptyCount }).map((_, idx) => (
+                          <tr
+                            key={`empty-${idx}`}
+                            className={`h-7 print:h-6 ${
+                              idx < emptyCount - 1 ? "border-b border-black" : ""
+                            }`}
+                          >
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            {!staffMode && <td className="border-r border-black" />}
+                            {!staffMode && <td className="border-r border-black" />}
+                            <td className="border-r border-black" />
+                            <td className="border-r border-black" />
+                            {!staffMode && <td />}
+                          </tr>
+                        ));
+                      })()}
                     </tbody>
                   </table>
                 </div>
@@ -619,6 +635,28 @@ export default function SalesInvoiceBillModal({
         loading={cancelling}
         onConfirm={confirmCancelInvoice}
         onCancel={() => setConfirmCancelOpen(false)}
+      />
+
+      <AssignStaffModal
+        invoiceId={assignStaffOpen ? invoiceId : null}
+        onClose={() => setAssignStaffOpen(false)}
+        onAssigned={async (invId) => {
+          setAssignStaffOpen(false);
+          try {
+            const res = await fetch(`/api/sales-invoices/${invId}`, {
+              headers: getClientAuthHeaders(),
+            });
+            if (res.ok) {
+              const updated = (await res.json()) as BillInvoice;
+              setInvoice(updated);
+            }
+          } catch {
+            // non-blocking
+          }
+          onCancelled();
+          triggerPrint(true);
+        }}
+        onToast={onToast}
       />
     </div>
   );

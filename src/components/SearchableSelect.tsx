@@ -19,6 +19,7 @@ interface SearchableSelectProps {
   invalid?: boolean;
   className?: string;
   emptyText?: string;
+  footerAction?: { label: string; onClick: () => void };
 }
 
 export default function SearchableSelect({
@@ -31,6 +32,7 @@ export default function SearchableSelect({
   invalid = false,
   className = "",
   emptyText = "No matching results",
+  footerAction,
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -227,6 +229,21 @@ export default function SearchableSelect({
                 })
               )}
             </div>
+            {footerAction && (
+              <div className="border-t border-slate-200 bg-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    setQuery("");
+                    footerAction.onClick();
+                  }}
+                  className="block w-full px-3 py-2 text-left text-[12px] font-medium text-blue-600 transition-colors hover:bg-blue-50"
+                >
+                  {footerAction.label}
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}
