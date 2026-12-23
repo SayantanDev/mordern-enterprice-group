@@ -300,6 +300,7 @@ export default function UserMasterPage() {
               </label>
               <input
                 type="password"
+                data-no-uppercase="true"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={editingId ? "LEAVE BLANK TO KEEP" : "PASSWORD"}
