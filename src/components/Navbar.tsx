@@ -613,6 +613,7 @@ export default function Navbar({
                   <div className="relative">
                     <input
                       type={showCurrentPw ? "text" : "password"}
+                      data-no-uppercase="true"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="Enter current password"
@@ -636,6 +637,7 @@ export default function Navbar({
                   <div className="relative">
                     <input
                       type={showNewPw ? "text" : "password"}
+                      data-no-uppercase="true"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Minimum 6 characters"
@@ -659,6 +661,7 @@ export default function Navbar({
                   <div className="relative">
                     <input
                       type={showConfirmPw ? "text" : "password"}
+                      data-no-uppercase="true"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter new password"
