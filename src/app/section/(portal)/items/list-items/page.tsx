@@ -551,21 +551,32 @@ export default function ListItemsPage() {
                       title={`Opening: ${row.openingStock ?? 0} | Purchased: ${row.purchasedQty ?? 0} | Pur. Return: ${row.purchaseReturnQty ?? 0} | Sold: ${row.soldQty ?? 0} | Sale Return: ${row.salesReturnQty ?? 0}`}
                     >
                       {(() => {
+                        const isAccessories =
+                          String(row.type || "").toUpperCase() === "ACCESSORIES";
                         const g = row.godownStock ?? 0;
                         const s = row.shopStock ?? 0;
                         const qty = row.availableQuantity ?? g + s;
                         const badgeClass =
                           qty > 0
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                             : qty < 0
                               ? "border-rose-200 bg-rose-50 text-rose-700"
-                              : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200";
+                              : "border-slate-200 bg-slate-100 text-slate-600";
+                        if (!isAccessories) {
+                          return (
+                            <span
+                              className={`inline-flex min-w-[36px] items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                            >
+                              {qty}
+                            </span>
+                          );
+                        }
                         return (
                           <button
                             type="button"
                             onClick={() => openStockSplitModal(row)}
                             title="Click to manage Godown / Shop stock"
-                            className={`inline-flex min-w-[36px] cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${badgeClass}`}
+                            className={`inline-flex min-w-[36px] cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors hover:brightness-95 ${badgeClass}`}
                           >
                             {qty}
                             <span className="font-normal text-[9px] text-slate-500">
