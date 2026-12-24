@@ -10,6 +10,7 @@ import {
 } from "@/components/RealtimeProvider";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import ManageStockModal from "@/components/ManageStockModal";
 
 interface CatalogItem {
   _id: number;
@@ -53,16 +54,19 @@ function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-function calcLine(line: EditableLine, recalcArea: boolean): EditableLine {
+function calcLine(line: EditableLine, recalcArea: boolean, itemType?: string): EditableLine {
   const height = Number(line.height) || 0;
   const width = Number(line.width) || 0;
+  const isService = String(itemType || "").toUpperCase() === "SERVICE";
   const area =
-    recalcArea && height > 0 && width > 0
-      ? round2((height * width) / 144)
+    recalcArea && (isService ? height > 0 || width > 0 : height > 0 && width > 0)
+      ? isService
+        ? round2(((height + width) * 2) / 12)
+        : round2((height * width) / 144)
       : Number(line.area) || 0;
   const fromGodown = Number(line.fromGodown) || 0;
   const fromShop = Number(line.fromShop) || 0;
-  const quantity = fromGodown + fromShop;
+  const quantity = Number(line.quantity) || 0;
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
   return { ...line, height, width, area, fromGodown, fromShop, quantity, unitPrice, netPrice };
@@ -92,6 +96,9 @@ export default function UpdateSalesInvoiceModal({
   onToast,
 }: UpdateSalesInvoiceModalProps) {
   const { user } = useAuth();
+  const isGodownEmployee =
+    String(user?.employeeType || "").toUpperCase() === "GODOWN";
+  const [stockModalItem, setStockModalItem] = useState<CatalogItem | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -268,35 +275,64 @@ export default function UpdateSalesInvoiceModal({
     recalcArea = false,
   ) {
     setLines((prev) =>
-      prev.map((l, i) =>
-        i === index ? calcLine({ ...l, ...patch }, recalcArea) : l,
-      ),
+      prev.map((l, i) => {
+        if (i !== index) return l;
+        const merged = { ...l, ...patch };
+        const matchedItem = catalogItems.find(
+          (c) => (merged.item ? c._id === merged.item : false) || c.name === merged.itemName,
+        );
+        return calcLine(merged, recalcArea, matchedItem?.type);
+      }),
     );
   }
 
   function handleItemSelect(index: number, selectedName: string) {
     const found = catalogItems.find((c) => c.name === selectedName);
     const changed = lines[index]?.itemName !== selectedName;
+    const hasDimensions = Boolean(lines[index]?.height || lines[index]?.width);
     if (found) {
-      updateLine(index, {
-        item: found._id,
-        itemName: found.name,
-        unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
-        wholesalePrice: Number(found.wholesalePrice) || 0,
-        ...(changed ? { status: "P" } : {}),
-      });
+      updateLine(
+        index,
+        {
+          item: found._id,
+          itemName: found.name,
+          unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
+          wholesalePrice: Number(found.wholesalePrice) || 0,
+          ...(changed ? { status: "P" } : {}),
+        },
+        hasDimensions,
+      );
     } else {
-      updateLine(index, {
-        item: undefined,
-        itemName: selectedName,
-        ...(changed ? { status: "P" } : {}),
-      });
+      updateLine(
+        index,
+        {
+          item: undefined,
+          itemName: selectedName,
+          ...(changed ? { status: "P" } : {}),
+        },
+        hasDimensions,
+      );
     }
   }
 
+  const hasOutOfStock = lines.some((line) => {
+    const matchedItem = catalogItems.find(
+      (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
+    );
+    const isAccessories =
+      String(matchedItem?.type || "").toUpperCase() === "ACCESSORIES";
+    const orig = matchedItem
+      ? origStockByItem[matchedItem._id] || { g: 0, s: 0 }
+      : { g: 0, s: 0 };
+    const gAvail = (matchedItem?.godownStock ?? 0) + orig.g;
+    const sAvail = (matchedItem?.shopStock ?? 0) + orig.s;
+    const activeBucketAvail = isGodownEmployee ? gAvail : sAvail;
+    return isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
+  });
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!invoiceId) return;
+    if (!invoiceId || hasOutOfStock) return;
 
     if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
       setError("Please enter Qty greater than 0 (Godown or Shop) for all items.");
@@ -315,22 +351,25 @@ export default function UpdateSalesInvoiceModal({
         discount: Number(discount) || 0,
         shippingCharge: Number(shippingCharge) || 0,
         extraCharge: Number(extraCharge) || 0,
-        items: lines.map((l) => ({
-          ...(l._id ? { _id: l._id } : {}),
-          ...(l.item ? { item: l.item } : {}),
-          itemName: l.itemName,
-          cuttingSize: l.cuttingSize,
-          description: l.description,
-          height: Number(l.height) || 0,
-          width: Number(l.width) || 0,
-          area: Number(l.area) || 0,
-          fromGodown: Number(l.fromGodown) || 0,
-          fromShop: Number(l.fromShop) || 0,
-          quantity: (Number(l.fromGodown) || 0) + (Number(l.fromShop) || 0),
-          unitPrice: Number(l.unitPrice) || 0,
-          wholesalePrice: Number(l.wholesalePrice) || 0,
-          status: l.status || "P",
-        })),
+        items: lines.map((l) => {
+          const qty = Number(l.quantity) || 0;
+          return {
+            ...(l._id ? { _id: l._id } : {}),
+            ...(l.item ? { item: l.item } : {}),
+            itemName: l.itemName,
+            cuttingSize: l.cuttingSize,
+            description: l.description,
+            height: Number(l.height) || 0,
+            width: Number(l.width) || 0,
+            area: Number(l.area) || 0,
+            fromGodown: isGodownEmployee ? qty : 0,
+            fromShop: isGodownEmployee ? 0 : qty,
+            quantity: qty,
+            unitPrice: Number(l.unitPrice) || 0,
+            wholesalePrice: Number(l.wholesalePrice) || 0,
+            status: l.status || "P",
+          };
+        }),
       };
 
       const res = await fetch(`/api/sales-invoices/${invoiceId}`, {
@@ -577,8 +616,15 @@ export default function UpdateSalesInvoiceModal({
                       const orig = matchedItem ? (origStockByItem[matchedItem._id] || { g: 0, s: 0 }) : { g: 0, s: 0 };
                       const gAvail = (matchedItem?.godownStock ?? 0) + orig.g;
                       const sAvail = (matchedItem?.shopStock ?? 0) + orig.s;
-                      const overG = isAccessories && line.fromGodown > gAvail;
-                      const overS = isAccessories && line.fromShop > sAvail;
+                      const totalAvail =
+                        (matchedItem?.availableQuantity ??
+                          matchedItem?.openingStock ??
+                          (matchedItem?.godownStock ?? 0) + (matchedItem?.shopStock ?? 0)) +
+                        orig.g +
+                        orig.s;
+                      const activeBucketAvail = isGodownEmployee ? gAvail : sAvail;
+                      const isOutOfStock =
+                        isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
                       return (
                         <tr key={idx}>
                           {/* ITEM NAME */}
@@ -666,51 +712,66 @@ export default function UpdateSalesInvoiceModal({
                             />
                           </td>
 
-                          {/* QTY — G / S */}
+                          {/* QTY */}
                           <td className="border-r border-slate-200 p-1.5">
                             <div className="flex flex-col gap-1">
-                              <div className="flex items-center gap-1">
-                                <span className="w-4 text-center text-[9px] font-bold text-blue-600">G</span>
-                                <NumberInput
-                                  min={0}
-                                  value={line.fromGodown}
-                                  placeholder="0"
-                                  onValueChange={(val) =>
-                                    updateLine(idx, { fromGodown: val })
-                                  }
-                                  className={`h-7 w-full px-1 text-[12px] focus:outline-none ${
-                                    overG ? "bg-[#f8d7da]" : "bg-white"
-                                  }`}
-                                />
-                                <span className="w-8 text-[9px] text-slate-400">/{gAvail}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <span className="w-4 text-center text-[9px] font-bold text-emerald-600">S</span>
-                                <NumberInput
-                                  min={0}
-                                  value={line.fromShop}
-                                  placeholder="0"
-                                  onValueChange={(val) =>
-                                    updateLine(idx, { fromShop: val })
-                                  }
-                                  className={`h-7 w-full px-1 text-[12px] focus:outline-none ${
-                                    overS ? "bg-[#f8d7da]" : "bg-white"
-                                  }`}
-                                />
-                                <span className="w-8 text-[9px] text-slate-400">/{sAvail}</span>
-                              </div>
-                              <div className="text-center text-[9.5px] font-bold text-slate-600">
-                                QTY: {line.quantity}
-                              </div>
+                              <NumberInput
+                                min={1}
+                                value={line.quantity}
+                                placeholder="0"
+                                onValueChange={(val) =>
+                                  updateLine(idx, {
+                                    quantity: val,
+                                    fromGodown: isGodownEmployee ? val : 0,
+                                    fromShop: isGodownEmployee ? 0 : val,
+                                  })
+                                }
+                                className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
+                                  line.quantity <= 0 || isOutOfStock ? "bg-[#f8d7da]" : "bg-white"
+                                }`}
+                              />
+                              {matchedItem && (
+                                <div className="text-center text-[9.5px] leading-tight text-slate-600">
+                                  {isAccessories ? (
+                                    <>
+                                      <div className="font-semibold">
+                                        <span className={isGodownEmployee ? "text-blue-700" : "text-slate-500"}>
+                                          G:{gAvail}
+                                        </span>
+                                        {" | "}
+                                        <span className={!isGodownEmployee ? "text-emerald-700" : "text-slate-500"}>
+                                          S:{sAvail}
+                                        </span>
+                                      </div>
+                                      <div className="text-[9px] text-slate-500">
+                                        Total: {totalAvail}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <div className="text-[9px] text-slate-500">
+                                      Total: {totalAvail}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                               {line.quantity <= 0 ? (
                                 <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
                                   REQUIRED
                                 </div>
-                              ) : overG || overS ? (
+                              ) : isOutOfStock ? (
                                 <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
-                                  OUT OF STOCK
+                                  OUT OF STOCK ({isGodownEmployee ? `G:${gAvail}` : `S:${sAvail}`})
                                 </div>
                               ) : null}
+                              {matchedItem && isAccessories && (
+                                <button
+                                  type="button"
+                                  onClick={() => setStockModalItem(matchedItem)}
+                                  className="mx-auto rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-blue-700 hover:bg-blue-100"
+                                >
+                                  Transfer G⇄S
+                                </button>
+                              )}
                             </div>
                           </td>
 
@@ -875,8 +936,8 @@ export default function UpdateSalesInvoiceModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="btn-add px-6"
+                  disabled={saving || hasOutOfStock}
+                  className="btn-add px-6 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? "Updating..." : "Update Invoice"}
                 </button>
@@ -885,6 +946,20 @@ export default function UpdateSalesInvoiceModal({
           )}
         </form>
       </div>
+
+      <ManageStockModal
+        item={stockModalItem}
+        onClose={() => setStockModalItem(null)}
+        onUpdated={(itemId, nextShop, nextGodown) =>
+          setCatalogItems((prev) =>
+            prev.map((c) =>
+              c._id === itemId
+                ? { ...c, shopStock: nextShop, godownStock: nextGodown }
+                : c,
+            ),
+          )
+        }
+      />
     </div>
   );
 }

@@ -23,6 +23,7 @@ export interface AuthUser {
   username: string;
   contactNo?: string;
   role: string;
+  employeeType?: 'SHOP' | 'GODOWN' | string;
   permissionType: 'ALL' | 'CUSTOM';
   access: string[];
   isActive?: boolean;

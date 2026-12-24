@@ -1,11 +1,13 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import ManageStockModal from "@/components/ManageStockModal";
+import { useAuth } from "@/components/AuthContext";
 
 interface CustomerOption {
   _id: number;
@@ -66,16 +68,19 @@ function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-function calcLine(line: QuotationLine, recalcArea: boolean): QuotationLine {
+function calcLine(line: QuotationLine, recalcArea: boolean, itemType?: string): QuotationLine {
   const height = Number(line.height) || 0;
   const width = Number(line.width) || 0;
+  const isService = String(itemType || "").toUpperCase() === "SERVICE";
   const area =
-    recalcArea && height > 0 && width > 0
-      ? round2((height * width) / 144)
+    recalcArea && (isService ? height > 0 || width > 0 : height > 0 && width > 0)
+      ? isService
+        ? round2(((height + width) * 2) / 12)
+        : round2((height * width) / 144)
       : Number(line.area) || 0;
   const fromGodown = Number(line.fromGodown) || 0;
   const fromShop = Number(line.fromShop) || 0;
-  const quantity = fromGodown + fromShop; // total = G + S
+  const quantity = Number(line.quantity) || 0;
   const unitPrice = Number(line.unitPrice) || 0;
   const netPrice = round2((area > 0 ? area : 1) * quantity * unitPrice);
   return { ...line, height, width, area, fromGodown, fromShop, quantity, unitPrice, netPrice };
@@ -108,6 +113,10 @@ function AddOrEditSalesQuotationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit") || "";
+  const { user } = useAuth();
+  const isGodownEmployee =
+    String(user?.employeeType || "").toUpperCase() === "GODOWN";
+  const [stockModalItem, setStockModalItem] = useState<CatalogItem | null>(null);
 
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
@@ -119,6 +128,8 @@ function AddOrEditSalesQuotationContent() {
   const [newCustomerName, setNewCustomerName] = useState("");
   const [newCustomerType, setNewCustomerType] = useState<"" | "CASH" | "CREDIT">("");
   const [contact, setContact] = useState("");
+  const [contactDropdownOpen, setContactDropdownOpen] = useState(false);
+  const contactWrapperRef = useRef<HTMLDivElement>(null);
   const [gstNo, setGstNo] = useState("");
   const [address, setAddress] = useState("");
   const [quotationDate, setQuotationDate] = useState("");
@@ -274,28 +285,79 @@ function AddOrEditSalesQuotationContent() {
     }
   }
 
+  const contactQuery = contact.trim().toLowerCase();
+  const contactSuggestions =
+    contactQuery.length >= 1
+      ? customers
+          .filter((c) => (c.mobile || "").toLowerCase().includes(contactQuery))
+          .slice(0, 15)
+      : [];
+
+  function handleSelectContactCustomer(found: CustomerOption) {
+    setCreatingNewCustomer(false);
+    setNewCustomerName("");
+    setNewCustomerType("");
+    setCustomerId(String(found._id));
+    setContact(found.mobile || "");
+    setAddress(found.address || "");
+    setGstNo(found.gstNo || "");
+    setContactDropdownOpen(false);
+    setFieldErrors((prev) => {
+      const n = { ...prev };
+      delete n.customer;
+      delete n.newCustomerName;
+      delete n.newCustomerType;
+      return n;
+    });
+  }
+
+  useEffect(() => {
+    function handleOutsideClick(e: MouseEvent) {
+      if (
+        contactWrapperRef.current &&
+        !contactWrapperRef.current.contains(e.target as Node)
+      ) {
+        setContactDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
   function updateLine(idx: number, patch: Partial<QuotationLine>, recalcArea = false) {
     setLines((prev) =>
-      prev.map((l, i) => (i === idx ? calcLine({ ...l, ...patch }, recalcArea) : l)),
+      prev.map((l, i) => {
+        if (i !== idx) return l;
+        const merged = { ...l, ...patch };
+        const matchedItem = catalogItems.find(
+          (c) => (merged.item ? c._id === merged.item : false) || c.name === merged.itemName,
+        );
+        return calcLine(merged, recalcArea, matchedItem?.type);
+      }),
     );
   }
 
   function handleItemSelect(idx: number, itemName: string) {
     const found = catalogItems.find((c) => c.name === itemName);
+    const hasDimensions = Boolean(lines[idx]?.height || lines[idx]?.width);
     if (found) {
       const uomLabel =
         found.uom && typeof found.uom === "object"
           ? found.uom.shortName || found.uom.name || ""
           : String(found.uom || "");
-      updateLine(idx, {
-        item: found._id,
-        itemName: found.name,
-        uom: uomLabel,
-        unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
-        wholesalePrice: Number(found.wholesalePrice) || 0,
-      });
+      updateLine(
+        idx,
+        {
+          item: found._id,
+          itemName: found.name,
+          uom: uomLabel,
+          unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
+          wholesalePrice: Number(found.wholesalePrice) || 0,
+        },
+        hasDimensions,
+      );
     } else {
-      updateLine(idx, { item: undefined, itemName });
+      updateLine(idx, { item: undefined, itemName }, hasDimensions);
     }
     // clear this line's item error on select
     setFieldErrors((prev) => {
@@ -307,9 +369,21 @@ function AddOrEditSalesQuotationContent() {
 
   const grandTotal = round2(lines.reduce((s, l) => s + (Number(l.netPrice) || 0), 0));
   const payableAmount = round2(grandTotal - discount + shippingCharge + extraCharge);
+  const hasOutOfStock = lines.some((line) => {
+    const matchedItem = catalogItems.find(
+      (c) => (line.item ? c._id === line.item : false) || c.name === line.itemName,
+    );
+    const isAccessories =
+      String(matchedItem?.type || "").toUpperCase() === "ACCESSORIES";
+    const gAvail = matchedItem?.godownStock ?? 0;
+    const sAvail = matchedItem?.shopStock ?? 0;
+    const activeBucketAvail = isGodownEmployee ? gAvail : sAvail;
+    return isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (hasOutOfStock) return;
     setError(null);
 
     // ── validation ──
@@ -367,21 +441,24 @@ function AddOrEditSalesQuotationContent() {
         extraCharge: Number(extraCharge) || 0,
         items: lines
           .filter((l) => l.itemName || l.item)
-          .map((l) => ({
-            ...(l.item ? { item: l.item } : {}),
-            itemName: l.itemName,
-            cuttingSize: l.cuttingSize,
-            description: l.description,
-            height: Number(l.height) || 0,
-            width: Number(l.width) || 0,
-            area: Number(l.area) || 0,
-            fromGodown: Number(l.fromGodown) || 0,
-            fromShop: Number(l.fromShop) || 0,
-            quantity: (Number(l.fromGodown) || 0) + (Number(l.fromShop) || 0),
-            uom: l.uom,
-            unitPrice: Number(l.unitPrice) || 0,
-            wholesalePrice: Number(l.wholesalePrice) || 0,
-          })),
+          .map((l) => {
+            const qty = Number(l.quantity) || 0;
+            return {
+              ...(l.item ? { item: l.item } : {}),
+              itemName: l.itemName,
+              cuttingSize: l.cuttingSize,
+              description: l.description,
+              height: Number(l.height) || 0,
+              width: Number(l.width) || 0,
+              area: Number(l.area) || 0,
+              fromGodown: isGodownEmployee ? qty : 0,
+              fromShop: isGodownEmployee ? 0 : qty,
+              quantity: qty,
+              uom: l.uom,
+              unitPrice: Number(l.unitPrice) || 0,
+              wholesalePrice: Number(l.wholesalePrice) || 0,
+            };
+          }),
       };
 
       const url = editId ? `/api/sales-quotations/${editId}` : "/api/sales-quotations";
@@ -483,13 +560,54 @@ function AddOrEditSalesQuotationContent() {
           {/* Contact & GST NO */}
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
             <label className="col-span-4 text-[12px] font-medium text-slate-700">Contact</label>
-            <input
-              type="text"
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              placeholder="CUSTOMER CONTACT"
-              className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
-            />
+            <div ref={contactWrapperRef} className="relative col-span-8">
+              <input
+                type="text"
+                value={contact}
+                onFocus={() => setContactDropdownOpen(true)}
+                onChange={(e) => {
+                  setContact(e.target.value);
+                  setContactDropdownOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setContactDropdownOpen(false);
+                }}
+                placeholder="CUSTOMER CONTACT"
+                autoComplete="off"
+                className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#6d3bd6] focus:outline-none"
+              />
+              {contactDropdownOpen && contactSuggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-56 overflow-y-auto rounded border border-slate-200 bg-white shadow-lg">
+                  {contactSuggestions.map((c) => (
+                    <button
+                      key={c._id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectContactCustomer(c);
+                      }}
+                      className="flex w-full flex-col border-b border-slate-100 px-3 py-1.5 text-left transition-colors last:border-b-0 hover:bg-[#f3efff]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-bold text-slate-900">
+                          {c.mobile}
+                        </span>
+                        <span className="truncate text-[11px] font-semibold uppercase text-[#6d3bd6]">
+                          {c.name}
+                        </span>
+                      </div>
+                      {(c.address || c.gstNo) && (
+                        <span className="truncate text-[10px] text-slate-500">
+                          {[c.address, c.gstNo ? `GST: ${c.gstNo}` : ""]
+                            .filter(Boolean)
+                            .join(" • ")}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
           <div className="grid grid-cols-12 items-center gap-3 lg:col-span-3">
             <label className="col-span-4 text-[12px] font-medium text-slate-700">GST NO.</label>
@@ -635,7 +753,7 @@ function AddOrEditSalesQuotationContent() {
                 <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">HEIGHT</th>
                 <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">WIDTH</th>
                 <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">AREA</th>
-                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">QTY (G/S)</th>
+                <th className="w-28 border-r border-slate-200 px-2 py-2.5 text-center">QTY</th>
                 <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UOM</th>
                 <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UNIT PRICE</th>
                 <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">WHOLESALE PRICE</th>
@@ -652,8 +770,13 @@ function AddOrEditSalesQuotationContent() {
                   String(matchedItem?.type || "").toUpperCase() === "ACCESSORIES";
                 const gAvail = matchedItem?.godownStock ?? 0;
                 const sAvail = matchedItem?.shopStock ?? 0;
-                const overG = isAccessories && line.fromGodown > gAvail;
-                const overS = isAccessories && line.fromShop > sAvail;
+                const totalAvail =
+                  matchedItem?.availableQuantity ??
+                  matchedItem?.openingStock ??
+                  gAvail + sAvail;
+                const activeBucketAvail = isGodownEmployee ? gAvail : sAvail;
+                const isOutOfStock =
+                  isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
                 return (
                   <tr key={idx}>
                     {/* ITEM */}
@@ -698,29 +821,66 @@ function AddOrEditSalesQuotationContent() {
                         onValueChange={(val) => updateLine(idx, { area: val }, false)}
                         className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
                     </td>
-                    {/* QTY — G / S */}
+                    {/* QTY */}
                     <td className="border-r border-slate-200 p-1.5">
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1">
-                          <span className="w-4 text-center text-[9px] font-bold text-blue-600">G</span>
-                          <NumberInput min={0} value={line.fromGodown} placeholder="0"
-                            onValueChange={(val) => updateLine(idx, { fromGodown: val })}
-                            className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overG ? "bg-[#f8d7da]" : "bg-white"}`} />
-                          <span className="w-8 text-[9px] text-slate-400">/{gAvail}</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <span className="w-4 text-center text-[9px] font-bold text-emerald-600">S</span>
-                          <NumberInput min={0} value={line.fromShop} placeholder="0"
-                            onValueChange={(val) => updateLine(idx, { fromShop: val })}
-                            className={`h-7 w-full px-1 text-[12px] focus:outline-none ${overS ? "bg-[#f8d7da]" : "bg-white"}`} />
-                          <span className="w-8 text-[9px] text-slate-400">/{sAvail}</span>
-                        </div>
-                        <div className="text-center text-[9.5px] font-bold text-slate-600">QTY: {line.quantity}</div>
+                        <NumberInput
+                          min={1}
+                          value={line.quantity}
+                          placeholder="0"
+                          onValueChange={(val) =>
+                            updateLine(idx, {
+                              quantity: val,
+                              fromGodown: isGodownEmployee ? val : 0,
+                              fromShop: isGodownEmployee ? 0 : val,
+                            })
+                          }
+                          className={`h-8 w-full px-1.5 text-[12px] focus:outline-none ${
+                            line.quantity <= 0 || isOutOfStock ? "bg-[#f8d7da]" : "bg-white"
+                          }`}
+                        />
+                        {matchedItem && (
+                          <div className="text-center text-[9.5px] leading-tight text-slate-600">
+                            {isAccessories ? (
+                              <>
+                                <div className="font-semibold">
+                                  <span className={isGodownEmployee ? "text-blue-700" : "text-slate-500"}>
+                                    G:{gAvail}
+                                  </span>
+                                  {" | "}
+                                  <span className={!isGodownEmployee ? "text-emerald-700" : "text-slate-500"}>
+                                    S:{sAvail}
+                                  </span>
+                                </div>
+                                <div className="text-[9px] text-slate-500">
+                                  Total: {totalAvail}
+                                </div>
+                              </>
+                            ) : (
+                              <div className="text-[9px] text-slate-500">
+                                Total: {totalAvail}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {line.quantity <= 0 ? (
-                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">REQUIRED</div>
-                        ) : overG || overS ? (
-                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">OUT OF STOCK</div>
+                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                            REQUIRED
+                          </div>
+                        ) : isOutOfStock ? (
+                          <div className="text-center text-[9px] font-bold uppercase text-[#dc2626]">
+                            OUT OF STOCK ({isGodownEmployee ? `G:${gAvail}` : `S:${sAvail}`})
+                          </div>
                         ) : null}
+                        {matchedItem && isAccessories && (
+                          <button
+                            type="button"
+                            onClick={() => setStockModalItem(matchedItem)}
+                            className="mx-auto rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-blue-700 hover:bg-blue-100"
+                          >
+                            Transfer G⇄S
+                          </button>
+                        )}
                       </div>
                     </td>
                     {/* UOM */}
@@ -795,12 +955,26 @@ function AddOrEditSalesQuotationContent() {
         </div>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={submitting}
-            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:opacity-60">
+          <button type="submit" disabled={submitting || hasOutOfStock}
+            className="w-full max-w-[260px] rounded bg-[#6d3bd6] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#5c2ec2] disabled:cursor-not-allowed disabled:opacity-60">
             {submitting ? "Submitting..." : "Submit"}
           </button>
         </div>
       </form>
+
+      <ManageStockModal
+        item={stockModalItem}
+        onClose={() => setStockModalItem(null)}
+        onUpdated={(itemId, nextShop, nextGodown) =>
+          setCatalogItems((prev) =>
+            prev.map((c) =>
+              c._id === itemId
+                ? { ...c, shopStock: nextShop, godownStock: nextGodown }
+                : c,
+            ),
+          )
+        }
+      />
     </div>
   );
 }

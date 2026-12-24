@@ -77,6 +77,7 @@ export interface IUser extends BaseFields {
   passwordHash?: string;
   contactNo?: string;
   role: string;
+  employeeType?: 'SHOP' | 'GODOWN';
   roleId?: number;
   permissionType: 'ALL' | 'CUSTOM';
   access: string[];
@@ -103,6 +104,7 @@ const userSchema = new Schema<IUser, UserModelType, IUserMethods>({
   passwordHash: { type: String, select: false },
   contactNo: String,
   role: { type: String, default: 'STAFF' }, // ADMIN, MANAGER, SALES, ...
+  employeeType: { type: String, enum: ['SHOP', 'GODOWN'] },
   roleId: Number,
   permissionType: { type: String, enum: ['ALL', 'CUSTOM'], default: 'ALL' },
   access: [{ type: String, enum: [...ACCESS] }],
@@ -120,6 +122,11 @@ userSchema.methods.checkPassword = async function (pw: string) {
 userSchema.methods.can = function (area: string) {
   return this.role === 'ADMIN' || this.permissionType === 'ALL' || this.access.includes(area);
 };
+
+const existingUserModel = mongoose.models.User;
+if (existingUserModel && !existingUserModel.schema.path('employeeType')) {
+  delete mongoose.models.User;
+}
 
 const CompiledUser =
   (mongoose.models.User as UserModelType) ||

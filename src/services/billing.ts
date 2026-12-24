@@ -31,8 +31,13 @@ export function computeSalesLines(lines: Record<string, unknown>[] = []) {
     if (quantity <= 0) throw bad(`Line ${i + 1}: quantity must be > 0`);
     const height = Number(l.height) || 0;
     const width = Number(l.width) || 0;
+    const isService = String(l.itemType || '').toUpperCase() === 'SERVICE';
     let area = Number(l.area) || 0;
-    if (!area && height && width) area = round2((height * width) / 144); // inches -> sq.ft
+    if (!area && (isService ? height || width : height && width)) {
+      area = isService
+        ? round2(((height + width) * 2) / 12)
+        : round2((height * width) / 144); // inches -> sq.ft (Product) or r.ft (Service)
+    }
     const unitPrice = Number(l.unitPrice) || 0;
         const fromShop = Math.max(0, Number(l.fromShop) || 0);
     let fromGodown = Math.max(0, Number(l.fromGodown) || 0);
@@ -96,6 +101,7 @@ export async function hydrateItems(lines: Record<string, unknown>[]) {
       ...l,
       item: it?._id,
       itemName: l.itemName || it?.name,
+      itemType: l.itemType || it?.type,
       unitPrice: l.unitPrice ?? it?.salesPrice,
       wholesalePrice: l.wholesalePrice ?? it?.wholesalePrice,
     };

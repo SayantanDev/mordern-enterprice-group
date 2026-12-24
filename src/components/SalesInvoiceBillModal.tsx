@@ -9,6 +9,7 @@ import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface BillLine {
   _id?: string;
+  item?: { _id?: number; type?: string } | number;
   itemName?: string;
   cuttingSize?: string;
   description?: string;
@@ -25,6 +26,8 @@ interface BillInvoice {
   invoiceDate?: string;
   customerName?: string;
   customerMobile?: string;
+  customerType?: "CASH" | "CREDIT";
+  customer?: { _id?: number; name?: string; type?: "CASH" | "CREDIT" } | number;
   address?: string;
   items?: BillLine[];
   grandTotal?: number;
@@ -369,34 +372,47 @@ export default function SalesInvoiceBillModal({
             </div>
           ) : invoice ? (
             /* Printable Bill Container */
-            <div id="invoice-print-area" className="bg-white text-black">
+            <div id="invoice-print-area" className="mx-auto max-w-[720px] bg-white text-black print:max-w-none">
+              {staffMode && (() => {
+                const partyType =
+                  invoice.customerType ||
+                  (typeof invoice.customer === "object" ? invoice.customer?.type : undefined);
+                return (
+                  <div className="mb-1.5 text-center text-sm font-bold uppercase tracking-wide">
+                    {typeof invoice.staff === "object" && invoice.staff?.name
+                      ? `CUTTER : ${invoice.staff.name}`
+                      : "STAFF COPY"}
+                    {partyType ? ` (${partyType})` : ""}
+                  </div>
+                );
+              })()}
               <div className="border border-black">
                 {/* Company Header */}
-                <div className="relative flex items-center justify-center border-b border-black px-4 py-3">
-                  <div className="absolute left-12 hidden sm:block">
-                    <BrandLogo size="lg" />
+                <div className="flex items-center gap-3 border-b border-black px-3 py-2.5">
+                  <div className="shrink-0">
+                    <BrandLogo size="md" />
                   </div>
-                  <div className="text-center">
-                    <h3 className="text-base font-bold uppercase tracking-wide">
+                  <div className="min-w-0 flex-1 text-center">
+                    <h3 className="text-base font-bold uppercase tracking-wide leading-tight">
                       {company.name}
                     </h3>
                     {company.address && (
-                      <p className="mt-0.5 text-[10px] uppercase">
+                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
                         {company.address}
                       </p>
                     )}
                     {company.state && (
-                      <p className="mt-0.5 text-[10px] uppercase">
+                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
                         State : {company.state}
                       </p>
                     )}
-                    <p className="mt-0.5 text-[10px]">
+                    <p className="mt-0.5 text-[9.5px] leading-tight">
                       {company.phone ? `Phone No : ${company.phone}` : ""}
                       {company.phone && company.email ? " " : ""}
-                      {company.email ? `Email :${company.email}` : ""}
+                      {company.email ? `Email : ${company.email}` : ""}
                     </p>
                     {company.gstin && (
-                      <p className="mt-0.5 text-[10px] font-semibold uppercase">
+                      <p className="mt-0.5 text-[9.5px] font-semibold uppercase leading-tight">
                         GSTIN : {company.gstin}
                       </p>
                     )}
@@ -404,10 +420,10 @@ export default function SalesInvoiceBillModal({
                 </div>
 
                 {/* Buyer & Invoice Meta */}
-                <div className="grid grid-cols-1 border-b border-black md:grid-cols-12">
-                  <div className="border-b border-black px-3 py-2 text-[11px] md:col-span-6 md:border-r md:border-b-0">
+                <div className="grid grid-cols-12 border-b border-black">
+                  <div className="col-span-6 border-r border-black px-3 py-2 text-[10.5px]">
                     <div className="font-bold">Buyer&apos;s Name and Address</div>
-                    <div className="mt-2 font-medium uppercase">
+                    <div className="mt-1.5 font-medium uppercase">
                       {invoice.customerName || "CASH"}
                     </div>
                     {invoice.customerMobile && (
@@ -420,23 +436,18 @@ export default function SalesInvoiceBillModal({
                     )}
                   </div>
 
-                  <div className="md:col-span-6">
-                    <div className="border-b border-black px-3 py-2 text-[11px]">
-                      <span className="font-bold">Invoice No : </span>
-                      <span>{invoice.invoiceNo}</span>
-                      <span className="ml-4 font-bold">Invoice Date : </span>
-                      <span>{formatBillDate(invoice.invoiceDate)}</span>
+                  <div className="col-span-6">
+                    <div className="border-b border-black px-3 py-1.5 text-[10.5px] leading-snug">
+                      <div>
+                        <span className="font-bold">Invoice No : </span>
+                        <span>{invoice.invoiceNo}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold">Invoice Date : </span>
+                        <span>{formatBillDate(invoice.invoiceDate)}</span>
+                      </div>
                     </div>
-                    <div className="h-8 px-3 py-1.5 text-[11px]">
-                      {staffMode && (
-                        <span className="font-semibold uppercase text-slate-600">
-                          STAFF COPY
-                          {typeof invoice.staff === "object" && invoice.staff?.name
-                            ? ` — CUTTER : ${invoice.staff.name}`
-                            : ""}
-                        </span>
-                      )}
-                    </div>
+                    <div className="h-6 px-3 py-1 text-[10px]" />
                   </div>
                 </div>
 
@@ -464,10 +475,12 @@ export default function SalesInvoiceBillModal({
                             Unit Price
                           </th>
                         )}
-                        <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
-                          Total Area
-                        </th>
-                        <th className="w-16 border-r border-black px-2 py-1.5 font-semibold">
+                        {!staffMode && (
+                          <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
+                            Total Area
+                          </th>
+                        )}
+                        <th className={`w-16 px-2 py-1.5 font-semibold ${!staffMode ? "border-r border-black" : ""}`}>
                           Qty
                         </th>
                         {!staffMode && (
@@ -479,47 +492,54 @@ export default function SalesInvoiceBillModal({
                     </thead>
 
                     <tbody>
-                      {lines.map((line, idx) => (
-                        <tr key={line._id || idx} className="border-b border-black align-top">
-                          <td className="border-r border-black px-2 py-2">
-                            {idx + 1}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            <div className="font-bold uppercase">
-                              {line.itemName || "-"}
-                            </div>
-                            {line.cuttingSize && (
-                              <div className="mt-0.5 text-[10px]">
-                                {line.cuttingSize}
+                      {lines.map((line, idx) => {
+                        const itemType =
+                          typeof line.item === "object" && line.item ? line.item.type : undefined;
+                        const isProduct = String(itemType || "").toUpperCase() === "PRODUCT";
+                        return (
+                          <tr key={line._id || idx} className="border-b border-black align-top">
+                            <td className="border-r border-black px-2 py-2">
+                              {idx + 1}
+                            </td>
+                            <td className="border-r border-black px-2 py-2">
+                              <div className="font-bold uppercase">
+                                {line.itemName || "-"}
                               </div>
+                              {line.cuttingSize && (
+                                <div className="mt-0.5 text-[10px]">
+                                  {line.cuttingSize}
+                                </div>
+                              )}
+                            </td>
+                            <td className="border-r border-black px-2 py-2">
+                              {line.description || ""}
+                            </td>
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.wholesalePrice ?? 0}
+                              </td>
                             )}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            {line.description || ""}
-                          </td>
-                          {!staffMode && (
-                            <td className="border-r border-black px-2 py-2">
-                              {line.wholesalePrice ?? 0}
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.unitPrice ?? 0}
+                              </td>
+                            )}
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.area ?? 0}
+                              </td>
+                            )}
+                            <td className={`px-2 py-2 ${!staffMode ? "border-r border-black" : ""}`}>
+                              {isProduct ? (line.quantity ?? 1) : ""}
                             </td>
-                          )}
-                          {!staffMode && (
-                            <td className="border-r border-black px-2 py-2">
-                              {line.unitPrice ?? 0}
-                            </td>
-                          )}
-                          <td className="border-r border-black px-2 py-2">
-                            {line.area ?? 0}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            {line.quantity ?? 1}
-                          </td>
-                          {!staffMode && (
-                            <td className="px-2 py-2 text-right font-medium">
-                              {line.netPrice ?? 0}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
+                            {!staffMode && (
+                              <td className="px-2 py-2 text-right font-medium">
+                                {line.netPrice ?? 0}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
 
                       {/* Ruled empty rows to match lined bill layout */}
                       {(() => {
@@ -536,8 +556,8 @@ export default function SalesInvoiceBillModal({
                             <td className="border-r border-black" />
                             {!staffMode && <td className="border-r border-black" />}
                             {!staffMode && <td className="border-r border-black" />}
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
+                            {!staffMode && <td className="border-r border-black" />}
+                            <td className={!staffMode ? "border-r border-black" : ""} />
                             {!staffMode && <td />}
                           </tr>
                         ));
@@ -547,10 +567,10 @@ export default function SalesInvoiceBillModal({
                 </div>
 
                 {/* Terms & Totals Section */}
-                <div className="grid grid-cols-1 border-t border-black md:grid-cols-12">
-                  <div className="border-b border-black px-3 py-2 text-[10.5px] md:col-span-6 md:border-r md:border-b-0">
+                <div className="grid grid-cols-12 border-t border-black">
+                  <div className="col-span-6 border-r border-black px-3 py-2 text-[10px]">
                     <div className="font-bold">Terms &amp; Conditions:</div>
-                    <ol className="mt-1 space-y-0.5 text-[10px] leading-snug">
+                    <ol className="mt-1 space-y-0.5 text-[9.5px] leading-snug">
                       <li>1. Receive your goods between 10days from the delivery date.</li>
                       <li>2. Check your goods before delivery, after deliver goods can not be changed.</li>
                       <li>3. Order can not cancelled after placing.</li>
@@ -560,7 +580,7 @@ export default function SalesInvoiceBillModal({
                   </div>
 
                   {!staffMode ? (
-                    <div className="text-[11px] md:col-span-6">
+                    <div className="col-span-6 text-[10.5px]">
                       <div className="flex items-center justify-between border-b border-black px-3 py-1">
                         <span className="font-bold">Total Amount</span>
                         <span>{grandTotal}</span>
@@ -591,7 +611,7 @@ export default function SalesInvoiceBillModal({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-center justify-center p-4 text-xs font-semibold uppercase text-slate-500 md:col-span-6">
+                    <div className="col-span-6 flex items-center justify-center p-3 text-center text-[10.5px] font-semibold uppercase text-slate-500">
                       Staff Copy — Prices Hidden
                     </div>
                   )}

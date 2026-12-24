@@ -44,6 +44,7 @@ interface ApiSalesInvoice {
   isDelivered?: boolean;
   staff?: { name?: string } | number;
   addedBy?: { fullName?: string; username?: string } | number;
+  quotationAddedBy?: { fullName?: string; username?: string } | number;
   items?: ApiSalesLine[];
 }
 
@@ -115,11 +116,25 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
     typeof doc.staff === "object" && doc.staff ? doc.staff : undefined;
   const addedByObj =
     typeof doc.addedBy === "object" && doc.addedBy ? doc.addedBy : undefined;
+  const quotationAddedByObj =
+    typeof doc.quotationAddedBy === "object" && doc.quotationAddedBy
+      ? doc.quotationAddedBy
+      : undefined;
+
+  const quotationCreator =
+    quotationAddedByObj?.fullName || quotationAddedByObj?.username;
+  const invoiceCreator =
+    addedByObj?.fullName || addedByObj?.username;
 
   const staffPrimary =
-    addedByObj?.fullName || addedByObj?.username || staffObj?.name || "ADMIN";
-  const staffSecondary =
-    staffObj?.name && staffObj.name !== staffPrimary
+    quotationCreator || invoiceCreator || staffObj?.name || "ADMIN";
+  const staffSecondary = quotationCreator
+    ? invoiceCreator && invoiceCreator !== staffPrimary
+      ? invoiceCreator
+      : staffObj?.name && staffObj.name !== staffPrimary
+        ? staffObj.name
+        : undefined
+    : staffObj?.name && staffObj.name !== staffPrimary
       ? staffObj.name
       : undefined;
 

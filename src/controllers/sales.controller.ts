@@ -52,6 +52,8 @@ const baseInvoices = crud(M.SalesInvoice, {
     { path: 'customer', select: 'name mobile type balance' },
     { path: 'staff', select: 'name' },
     { path: 'addedBy', select: 'fullName username' },
+    { path: 'quotationAddedBy', select: 'fullName username' },
+    { path: 'items.item', select: 'type' },
   ],
   prepare: async (body, ctx, existing) => {
     if (existing?.isCancel) throw bad('Cancelled invoices cannot be edited');

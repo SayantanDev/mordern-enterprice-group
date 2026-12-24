@@ -5,6 +5,10 @@ import { getClientAuthHeaders } from "@/utils/clientAuth";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
 
 const ROLES = ["ADMIN", "MANAGER", "SALES", "TELECALLER", "STAFF"];
+const EMPLOYEE_TYPES = [
+  { value: "SHOP", label: "SHOP EMPLOYEE" },
+  { value: "GODOWN", label: "GODOWN EMPLOYEE" },
+] as const;
 const ACCESS_OPTIONS = [
   "ITEM",
   "SALES",
@@ -26,6 +30,7 @@ interface UserRow {
   contactNo?: string;
   username: string;
   role: string;
+  employeeType?: "SHOP" | "GODOWN" | "";
   permissionType: "ALL" | "CUSTOM";
   access?: string[];
   isActive: boolean;
@@ -37,6 +42,7 @@ export default function UserMasterPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("");
+  const [employeeType, setEmployeeType] = useState<"" | "SHOP" | "GODOWN">("");
   const [permissionType, setPermissionType] = useState<"" | "ALL" | "CUSTOM">("");
   const [access, setAccess] = useState<string[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -103,6 +109,7 @@ export default function UserMasterPage() {
     setUsername("");
     setPassword("");
     setRole("");
+    setEmployeeType("");
     setPermissionType("");
     setAccess([]);
   }
@@ -114,6 +121,11 @@ export default function UserMasterPage() {
     setUsername(u.username || "");
     setPassword("");
     setRole(u.role || "");
+    setEmployeeType(
+      u.employeeType === "SHOP" || u.employeeType === "GODOWN"
+        ? u.employeeType
+        : "",
+    );
     setPermissionType(u.permissionType || "ALL");
     setAccess(Array.isArray(u.access) ? u.access : []);
     setError(null);
@@ -156,6 +168,7 @@ export default function UserMasterPage() {
         contactNo: contactNo.trim() || undefined,
         username: username.trim(),
         role,
+        employeeType: employeeType || "",
         permissionType,
         access: permissionType === "CUSTOM" ? access : [],
       };
@@ -328,6 +341,26 @@ export default function UserMasterPage() {
 
             <div className="grid grid-cols-12 items-center gap-3">
               <label className="col-span-4 text-[12px] font-medium text-slate-700">
+                Employee Type
+              </label>
+              <select
+                value={employeeType}
+                onChange={(e) =>
+                  setEmployeeType(e.target.value as "" | "SHOP" | "GODOWN")
+                }
+                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
+              >
+                <option value="">SELECT EMPLOYEE TYPE</option>
+                {EMPLOYEE_TYPES.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-12 items-center gap-3">
+              <label className="col-span-4 text-[12px] font-medium text-slate-700">
                 Permission Type<span className="text-red-500">*</span>
               </label>
               <select
@@ -446,8 +479,21 @@ export default function UserMasterPage() {
                       </td>
                       <td className="border-r border-slate-200 px-3 py-3">
                         <div className="uppercase text-slate-800">{u.username}</div>
-                        <div className="mt-0.5 text-[11px] font-bold uppercase text-slate-700">
-                          {u.role}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase text-slate-700">
+                          <span>{u.role}</span>
+                          {u.employeeType && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                u.employeeType === "SHOP"
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : "bg-blue-100 text-blue-700"
+                              }`}
+                            >
+                              {u.employeeType === "SHOP"
+                                ? "SHOP EMPLOYEE"
+                                : "GODOWN EMPLOYEE"}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="border-r border-slate-200 px-3 py-3 uppercase">
@@ -483,7 +529,7 @@ export default function UserMasterPage() {
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[12px] text-slate-600">
             <span>
-              Showing{" "}
+              Showing{" "} 
               <strong className="font-semibold text-slate-800">
                 {total === 0 ? 0 : (page - 1) * limit + 1}
               </strong>{" "}
