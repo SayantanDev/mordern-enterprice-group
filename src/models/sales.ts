@@ -111,6 +111,7 @@ export interface ISalesInvoice extends BaseFields {
   staff?: number;
   quotation?: number;
   quotationAddedBy?: number;
+  duplicateCreated?: boolean;
 }
 
 const invoiceSchema = new Schema<ISalesInvoice>({
@@ -130,6 +131,7 @@ const invoiceSchema = new Schema<ISalesInvoice>({
   staff: { type: Number, ref: 'Staff' },
   quotation: { type: Number, ref: 'SalesQuotation' },
   quotationAddedBy: { type: Number, ref: 'User' },
+  duplicateCreated: { type: Boolean, default: false },
 });
 base(invoiceSchema);
 invoiceSchema.index({ invoiceNo: 'text', customerName: 'text', customerMobile: 'text' });
@@ -146,7 +148,8 @@ const existingInvItemsSchema = (
 if (
   existingInvoiceModel &&
   (!existingInvItemsSchema?.path('fromShop') ||
-    !existingInvItemsSchema?.path('status')?.options?.enum?.includes('DS'))
+    !existingInvItemsSchema?.path('status')?.options?.enum?.includes('DS') ||
+    !existingInvoiceModel.schema.path('duplicateCreated'))
 ) {
   delete mongoose.models.SalesInvoice;
 }
@@ -275,6 +278,9 @@ export interface ISalesQuotation extends BaseFields {
   isPrint: boolean;
   salesInvoice?: number;
   isConverting?: boolean;
+  isDuplicate?: boolean;
+  duplicateUsed?: boolean;
+  sourceInvoice?: number;
   staff?: number;
 }
 
@@ -292,6 +298,9 @@ const quotationSchema = new Schema<ISalesQuotation>({
   isPrint: { type: Boolean, default: false },
   salesInvoice: { type: Number, ref: 'SalesInvoice' }, // set once converted
   isConverting: { type: Boolean, default: false },
+  isDuplicate: { type: Boolean, default: false },
+  duplicateUsed: { type: Boolean, default: false },
+  sourceInvoice: { type: Number, ref: 'SalesInvoice' },
   staff: { type: Number, ref: 'Staff' },
 });
 base(quotationSchema);
@@ -305,7 +314,8 @@ const existingQuotItemsSchema = (
 if (
   existingQuotationModel &&
   (!existingQuotItemsSchema?.path('fromShop') ||
-    !existingQuotItemsSchema?.path('status')?.options?.enum?.includes('DS'))
+    !existingQuotItemsSchema?.path('status')?.options?.enum?.includes('DS') ||
+    !existingQuotationModel.schema.path('isDuplicate'))
 ) {
   delete mongoose.models.SalesQuotation;
 }

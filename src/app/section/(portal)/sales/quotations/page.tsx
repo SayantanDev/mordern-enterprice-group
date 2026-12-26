@@ -106,6 +106,8 @@ interface ApiQuotation {
   payableAmount?: number;
   grandTotal?: number;
   salesInvoice?: number | { _id?: number; invoiceNo?: string };
+  isDuplicate?: boolean;
+  duplicateUsed?: boolean;
   addedBy?: { fullName?: string; username?: string } | number;
 }
 
@@ -148,7 +150,7 @@ export default function ListSalesQuotationPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [referredByFilter, setReferredByFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | "CONVERT" | "INVOICED">("");
+  const [statusFilter, setStatusFilter] = useState<"" | "CONVERT" | "DUPLICATE" | "INVOICED">("");
   const [referrers, setReferrers] = useState<ReferredByOption[]>([]);
 
   const [page, setPage] = useState(1);
@@ -515,12 +517,13 @@ export default function ListSalesQuotationPage() {
         <select
           value={statusFilter}
           onChange={(e) =>
-            setStatusFilter(e.target.value as "" | "CONVERT" | "INVOICED")
+            setStatusFilter(e.target.value as "" | "CONVERT" | "DUPLICATE" | "INVOICED")
           }
           className="input-premium min-w-[140px] font-medium text-slate-700"
         >
           <option value="">ALL STATUS</option>
           <option value="CONVERT">CONVERT</option>
+          <option value="DUPLICATE">DUPLICATE</option>
           <option value="INVOICED">INVOICED</option>
         </select>
 
@@ -698,7 +701,15 @@ export default function ListSalesQuotationPage() {
             ) : (() => {
               const displayedRows = rows.filter((row) => {
                 if (statusFilter === "INVOICED" && !row.salesInvoice) return false;
-                if (statusFilter === "CONVERT" && row.salesInvoice) return false;
+                if (
+                  statusFilter === "DUPLICATE" &&
+                  !(row.isDuplicate && !row.salesInvoice && !row.duplicateUsed)
+                ) {
+                  return false;
+                }
+                if (statusFilter === "CONVERT" && (row.salesInvoice || row.isDuplicate)) {
+                  return false;
+                }
 
                 const q = searchQuery.trim().toLowerCase();
                 if (!q) return true;
@@ -871,6 +882,14 @@ export default function ListSalesQuotationPage() {
                         <span className="inline-block w-24 rounded-sm bg-[#48b800] py-1.5 text-center text-[10px] font-semibold uppercase text-white">
                           INVOICED
                         </span>
+                      ) : row.isDuplicate && !row.duplicateUsed ? (
+                        <button
+                          type="button"
+                          onClick={() => handleConvert(rowId, row.quotationNo)}
+                          className="inline-block h-7 w-24 rounded-sm bg-amber-600 px-2 text-[10px] font-semibold uppercase text-white hover:bg-amber-700"
+                        >
+                          DUPLICATE
+                        </button>
                       ) : (
                         <button
                           type="button"

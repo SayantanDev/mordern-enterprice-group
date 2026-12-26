@@ -55,6 +55,44 @@ const baseInvoices = crud(M.SalesInvoice, {
     { path: 'quotationAddedBy', select: 'fullName username' },
     { path: 'items.item', select: 'type' },
   ],
+  extraQuery: (q) => {
+    const clauses: Record<string, unknown>[] = [];
+    const ps = String(q.paymentStatus || '').toUpperCase();
+    if (ps === 'DUE') {
+      clauses.push({ isCancel: { $ne: true }, dueAmount: { $gt: 0 } });
+    } else if (ps === 'PAID') {
+      clauses.push({ $or: [{ isCancel: true }, { dueAmount: { $lte: 0 } }] });
+    } else if (ps === 'UNPAID') {
+      clauses.push({
+        isCancel: { $ne: true },
+        dueAmount: { $gt: 0 },
+        $expr: { $gte: ['$dueAmount', '$payableAmount'] },
+      });
+    } else if (ps === 'PARTIAL PAID') {
+      clauses.push({
+        isCancel: { $ne: true },
+        dueAmount: { $gt: 0 },
+        $expr: { $lt: ['$dueAmount', '$payableAmount'] },
+      });
+    }
+    const ds = String(q.deliveryStatus || '').toUpperCase();
+    if (ds) {
+      if (ds === 'D') {
+        clauses.push({
+          $or: [
+            { isDelivered: true, 'items.0': { $exists: false } },
+            {
+              'items.0': { $exists: true },
+              items: { $not: { $elemMatch: { status: { $ne: 'D' } } } },
+            },
+          ],
+        });
+      } else {
+        clauses.push({ 'items.status': ds });
+      }
+    }
+    return clauses.length ? { $and: clauses } : {};
+  },
   prepare: async (body, ctx, existing) => {
     if (existing?.isCancel) throw bad('Cancelled invoices cannot be edited');
     if (!existing || body.customer || body.customerName) {
@@ -142,6 +180,11 @@ export const invoices = {
     if (!inv) throw notFound('Invoice');
     const wasCancel = inv.isCancel;
     inv.isCancel = ctx.body.cancel !== false;
+    const shouldCreateDuplicate =
+      wasCancel !== inv.isCancel && inv.isCancel === true && !inv.duplicateCreated;
+    if (shouldCreateDuplicate) {
+      inv.duplicateCreated = true;
+    }
     await inv.save();
     await sync(inv);
     if (wasCancel !== inv.isCancel) {
@@ -152,6 +195,51 @@ export const invoices = {
         const fs = Number((l as unknown as { fromShop?: number }).fromShop) || 0;
         if (id && fs) await M.Item.updateOne({ _id: id }, { $inc: { shopStock: sign * fs } });
       }
+    }
+    if (shouldCreateDuplicate) {
+      const dupQuot = new M.SalesQuotation({
+        quotationDate: new Date(),
+        dueDate: new Date(Date.now() + 7 * 86400000),
+        customer: inv.customer,
+        customerName: inv.customerName,
+        customerMobile: inv.customerMobile,
+        customerType: inv.customerType,
+        address: inv.address,
+        gstNo: inv.gstNo,
+        items: inv.items.map((line) => {
+          const raw = (line as unknown as { toObject?: () => Record<string, unknown> }).toObject
+            ? (line as unknown as { toObject: () => Record<string, unknown> }).toObject()
+            : (line as unknown as Record<string, unknown>);
+          const { _id, status, ...rest } = raw;
+          void _id;
+          void status;
+          return rest;
+        }),
+        grandTotal: inv.grandTotal,
+        discount: inv.discount,
+        shippingCharge: inv.shippingCharge,
+        extraCharge: inv.extraCharge,
+        creditNote: inv.creditNote,
+        payableAmount: inv.payableAmount,
+        dueAmount: inv.payableAmount,
+        staff: inv.staff,
+        addedBy: ctx.user?._id,
+        isDuplicate: true,
+        duplicateUsed: false,
+        sourceInvoice: inv._id,
+      });
+      await dupQuot.save();
+      await M.SalesQuotation.updateOne(
+        { _id: dupQuot._id },
+        { quotationNo: `QUOT-${dupQuot._id}` }
+      );
+      publishRealtime({
+        collection: 'sales_quotations',
+        id: dupQuot._id,
+        action: 'create',
+        actorId: ctx.user?._id,
+        actorName: ctx.user?.fullName || ctx.user?.username,
+      });
     }
     publishRealtime({
       collection: 'sales_invoices',
@@ -244,7 +332,7 @@ const basePayments = crud(M.SalesPayment, {
           paymentDate: body.paymentDate || new Date(),
         });
       }
-      return body;
+      return body; 
     }
 
     const invId = Number(body.invoice || existing?.invoice);
@@ -503,12 +591,16 @@ export const quotations = {
     if (existing.salesInvoice) {
       throw conflict(`Already converted to invoice #${existing.salesInvoice}`);
     }
+    if (existing.isDuplicate && existing.duplicateUsed) {
+      throw conflict('Duplicate quotation can only be converted once.');
+    }
 
     const locked = await M.SalesQuotation.findOneAndUpdate(
       {
         _id: qId,
         $or: [{ salesInvoice: null }, { salesInvoice: { $exists: false } }],
         isConverting: { $ne: true },
+        ...(existing.isDuplicate ? { duplicateUsed: { $ne: true } } : {}),
       },
       { $set: { isConverting: true } },
       { new: true }
@@ -531,6 +623,7 @@ export const quotations = {
       creditNote: locked.creditNote,
       quotation: locked._id,
       quotationAddedBy: locked.addedBy,
+      ...(locked.isDuplicate ? { duplicateCreated: true } : {}),
       staff: ctx.body?.staff ?? locked.staff,
       items: locked.items.map((line) => {
         const { _id, status, ...l } = line as unknown as Record<string, unknown>;
@@ -546,7 +639,13 @@ export const quotations = {
       if (inv?._id) {
         await M.SalesQuotation.updateOne(
           { _id: locked._id },
-          { $set: { salesInvoice: inv._id }, $unset: { isConverting: 1 } }
+          {
+            $set: {
+              salesInvoice: inv._id,
+              ...(locked.isDuplicate ? { duplicateUsed: true } : {}),
+            },
+            $unset: { isConverting: 1 },
+          }
         );
         publishRealtime({
           collection: 'sales_quotations',
