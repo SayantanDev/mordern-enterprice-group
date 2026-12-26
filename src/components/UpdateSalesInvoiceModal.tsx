@@ -10,6 +10,7 @@ import {
 } from "@/components/RealtimeProvider";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
+import PremiumTimePicker from "@/components/PremiumTimePicker";
 import ManageStockModal from "@/components/ManageStockModal";
 
 interface CatalogItem {
@@ -538,16 +539,12 @@ export default function UpdateSalesInvoiceModal({
                         headerLabel="Delivery Date"
                         className="w-full"
                       />
-                      <input
-                        type={deliveryTime ? "time" : "text"}
+                      <PremiumTimePicker
                         value={deliveryTime}
-                        onFocus={(e) => (e.target.type = "time")}
-                        onBlur={(e) => {
-                          if (!e.target.value) e.target.type = "text";
-                        }}
-                        onChange={(e) => setDeliveryTime(e.target.value)}
-                        placeholder="DELIVERY TIME"
-                        className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                        onChange={setDeliveryTime}
+                        placeholder="12:00 AM"
+                        ariaLabel="Delivery Time"
+                        className="w-full"
                       />
                     </div>
                   </div>
