@@ -3,26 +3,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
+import { ACCESS_AREAS } from "@/utils/permissions";
 
 const ROLES = ["ADMIN", "MANAGER", "SALES", "TELECALLER", "STAFF"];
 const EMPLOYEE_TYPES = [
   { value: "SHOP", label: "SHOP EMPLOYEE" },
   { value: "GODOWN", label: "GODOWN EMPLOYEE" },
 ] as const;
-const ACCESS_OPTIONS = [
-  "ITEM",
-  "SALES",
-  "SALES RETURN",
-  "QUOTATION",
-  "CUSTOMER",
-  "REFERRED BY",
-  "PURCHASE",
-  "PURCHASE PAYMENT",
-  "PURCHASE RETURN",
-  "SUPPLIER",
-  "EXPENSE",
-  "REPORT",
-];
+const ACCESS_OPTIONS: readonly string[] = ACCESS_AREAS;
 
 interface UserRow {
   _id: number;
@@ -327,7 +315,14 @@ export default function UserMasterPage() {
               </label>
               <select
                 value={role}
-                onChange={(e) => setRole(e.target.value)}
+                onChange={(e) => {
+                  const nextRole = e.target.value;
+                  setRole(nextRole);
+                  if (nextRole === "ADMIN") {
+                    setPermissionType("ALL");
+                    setAccess([]);
+                  }
+                }}
                 className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
               >
                 <option value="">SELECT USER ROLE</option>
@@ -363,39 +358,70 @@ export default function UserMasterPage() {
               <label className="col-span-4 text-[12px] font-medium text-slate-700">
                 Permission Type<span className="text-red-500">*</span>
               </label>
-              <select
-                value={permissionType}
-                onChange={(e) =>
-                  setPermissionType(e.target.value as "" | "ALL" | "CUSTOM")
-                }
-                className="col-span-8 h-9 rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none"
-              >
-                <option value="">SELECT PERMSSION TYPE</option>
-                <option value="ALL">ALL</option>
-                <option value="CUSTOM">CUSTOM</option>
-              </select>
+              <div className="col-span-8">
+                <select
+                  value={role === "ADMIN" ? "ALL" : permissionType}
+                  disabled={role === "ADMIN"}
+                  onChange={(e) =>
+                    setPermissionType(e.target.value as "" | "ALL" | "CUSTOM")
+                  }
+                  className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 focus:border-[#5b4ce6] focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-600"
+                >
+                  <option value="">SELECT PERMSSION TYPE</option>
+                  <option value="ALL">ALL</option>
+                  <option value="CUSTOM">CUSTOM</option>
+                </select>
+                {role === "ADMIN" && (
+                  <p className="mt-1 text-[10.5px] font-medium text-emerald-700">
+                    Admin automatically has all permissions.
+                  </p>
+                )}
+              </div>
             </div>
 
-            {permissionType === "CUSTOM" && (
+            {role !== "ADMIN" && permissionType === "CUSTOM" && (
               <div className="grid grid-cols-12 items-start gap-3">
                 <label className="col-span-4 pt-1 text-[12px] font-medium text-slate-700">
                   User Access
                 </label>
-                <div className="col-span-8 grid grid-cols-2 gap-2 rounded border border-slate-200 p-3">
-                  {ACCESS_OPTIONS.map((item) => (
-                    <label
-                      key={item}
-                      className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-700"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={access.includes(item)}
-                        onChange={() => toggleAccess(item)}
-                        className="h-3.5 w-3.5 accent-[#5b4ce6]"
-                      />
-                      <span>{item}</span>
-                    </label>
-                  ))}
+                <div className="col-span-8 rounded border border-slate-200 p-3">
+                  <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5 text-[10.5px]">
+                    <span className="font-semibold text-slate-500">
+                      {access.length} / {ACCESS_OPTIONS.length} selected
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAccess([...ACCESS_OPTIONS])}
+                        className="font-semibold text-[#5b4ce6] hover:underline"
+                      >
+                        Select All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccess([])}
+                        className="font-semibold text-slate-500 hover:underline"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {ACCESS_OPTIONS.map((item) => (
+                      <label
+                        key={item}
+                        className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-700"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={access.includes(item)}
+                          onChange={() => toggleAccess(item)}
+                          className="h-3.5 w-3.5 accent-[#5b4ce6]"
+                        />
+                        <span>{item}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

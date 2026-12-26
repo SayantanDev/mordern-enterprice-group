@@ -1,7 +1,11 @@
 export const ACCESS_AREAS = [
+  'DASHBOARD',
   'ITEM',
   'SALES',
+  'PAYMENT IN',
   'SALES RETURN',
+  'CREDIT NOTES',
+  'MONEY RECEIPT',
   'QUOTATION',
   'CUSTOMER',
   'REFERRED BY',
@@ -11,6 +15,7 @@ export const ACCESS_AREAS = [
   'SUPPLIER',
   'EXPENSE',
   'REPORT',
+  'STAFF CUTTER',
 ] as const;
 
 export type AccessArea = (typeof ACCESS_AREAS)[number];
@@ -47,12 +52,12 @@ export function canAccessArea(user?: AuthUser | null, ...areas: string[]): boole
 }
 
 const PATH_RULES: Array<{ prefix: string; rule: RoutePermissionRule }> = [
-  { prefix: '/section/dashboard', rule: { areas: ['REPORT'] } },
+  { prefix: '/section/dashboard', rule: { areas: ['DASHBOARD', 'REPORT'] } },
   // Sales
   { prefix: '/section/sales/invoices', rule: { areas: ['SALES'] } },
-  { prefix: '/section/sales/payments', rule: { areas: ['SALES'] } },
-  { prefix: '/section/sales/credit-notes', rule: { areas: ['SALES'] } },
-  { prefix: '/section/sales/money-receipt', rule: { areas: ['SALES'] } },
+  { prefix: '/section/sales/payments', rule: { areas: ['PAYMENT IN', 'SALES'] } },
+  { prefix: '/section/sales/credit-notes', rule: { areas: ['CREDIT NOTES', 'SALES'] } },
+  { prefix: '/section/sales/money-receipt', rule: { areas: ['MONEY RECEIPT', 'SALES'] } },
   { prefix: '/section/sales/returns', rule: { areas: ['SALES RETURN'] } },
   { prefix: '/section/sales/quotations', rule: { areas: ['QUOTATION'] } },
   { prefix: '/section/sales/customers', rule: { areas: ['CUSTOMER', 'SALES'] } },
@@ -77,7 +82,7 @@ const PATH_RULES: Array<{ prefix: string; rule: RoutePermissionRule }> = [
   { prefix: '/section/master/item-brand', rule: { areas: ['ITEM'] } },
   { prefix: '/section/master/uom', rule: { areas: ['ITEM'] } },
   { prefix: '/section/master/expense-category', rule: { areas: ['EXPENSE'] } },
-  { prefix: '/section/master/staff-cutter', rule: {} },
+  { prefix: '/section/master/staff-cutter', rule: { areas: ['STAFF CUTTER'] } },
   { prefix: '/section/master/user', rule: { adminOnly: true } },
   { prefix: '/section/master/company-details', rule: { adminOnly: true } },
   { prefix: '/section/master', rule: { adminOnly: true } },

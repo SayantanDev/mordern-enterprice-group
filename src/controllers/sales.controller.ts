@@ -44,7 +44,7 @@ async function syncShopStock(
   }
 }
 const baseInvoices = crud(M.SalesInvoice, {
-  search: ['invoiceNo', 'customerName', 'customerMobile'],
+  search: ['invoiceNo', 'customerName', 'customerMobile', 'items.cuttingSize'],
   filters: ['customer', 'customerType', 'staff', 'isCancel', 'isReturn', 'isDelivered', 'addedBy', 'quotation'],
   dateField: 'invoiceDate',
   sort: { invoiceDate: -1, _id: -1 },
@@ -532,7 +532,7 @@ export const returns = {
 
 // ================= Quotations =================
 const baseQuotations = crud(M.SalesQuotation, {
-  search: ['quotationNo', 'customerName', 'customerMobile', 'referredByName'],
+  search: ['quotationNo', 'customerName', 'customerMobile', 'referredByName', 'items.cuttingSize'],
   filters: ['customer', 'referredBy', 'staff', 'salesInvoice'],
   dateField: 'quotationDate',
   sort: { quotationDate: -1, _id: -1 },

@@ -36,7 +36,7 @@ export const employees = crud(M.Employee, {
 
 // Items — the portal lets you create a category/brand inline ("newCategory" / "newBrand")
 const baseItems = crud(M.Item, {
-  search: ['name', 'code', 'description', 'hsnSac'],
+  search: ['name', 'code', 'size', 'description', 'hsnSac'],
   filters: ['type', 'category', 'brand', 'uom', 'isAvailable'],
   populate: [
     { path: 'category', select: 'name' },

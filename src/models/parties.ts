@@ -54,9 +54,13 @@ export const Supplier: Model<ISupplier> =
 
 // ---------- User (login accounts) ----------
 export const ACCESS = [
+  'DASHBOARD',
   'ITEM',
   'SALES',
+  'PAYMENT IN',
   'SALES RETURN',
+  'CREDIT NOTES',
+  'MONEY RECEIPT',
   'QUOTATION',
   'CUSTOMER',
   'REFERRED BY',
@@ -66,6 +70,7 @@ export const ACCESS = [
   'SUPPLIER',
   'EXPENSE',
   'REPORT',
+  'STAFF CUTTER',
 ] as const;
 
 export type AccessArea = (typeof ACCESS)[number];
@@ -124,7 +129,16 @@ userSchema.methods.can = function (area: string) {
 };
 
 const existingUserModel = mongoose.models.User;
-if (existingUserModel && !existingUserModel.schema.path('employeeType')) {
+const existingAccessEnum = (
+  existingUserModel?.schema.path('access') as unknown as {
+    caster?: { enumValues?: string[] };
+  }
+)?.caster?.enumValues;
+if (
+  existingUserModel &&
+  (!existingUserModel.schema.path('employeeType') ||
+    !existingAccessEnum?.includes('DASHBOARD'))
+) {
   delete mongoose.models.User;
 }
 

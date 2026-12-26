@@ -28,6 +28,9 @@ interface ItemRow {
 
 export default function ListItemsPage() {
   const [rows, setRows] = useState<ItemRow[]>([]);
+  const [searchField, setSearchField] = useState<
+    "all" | "name" | "type" | "size" | "category"
+  >("all");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -44,14 +47,17 @@ export default function ListItemsPage() {
     setLoading(true);
     setError(null);
     try {
+      const trimmed = appliedSearch.trim();
+      const clientOnlyField =
+        Boolean(trimmed) && (searchField === "type" || searchField === "category");
       const params = new URLSearchParams({
         populate: "1",
         withStock: "1",
         page: String(page),
-        limit: String(limit),
+        limit: clientOnlyField ? "all" : String(limit),
       });
-      if (appliedSearch.trim()) {
-        params.set("search", appliedSearch.trim());
+      if (trimmed && !clientOnlyField) {
+        params.set("search", trimmed);
       }
       const res = await fetch(`/api/items?${params.toString()}`, {
         headers: getClientAuthHeaders(),
@@ -68,7 +74,7 @@ export default function ListItemsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, appliedSearch]);
+  }, [page, limit, appliedSearch, searchField]);
 
   useEffect(() => {
     fetchItems();
@@ -207,6 +213,23 @@ export default function ListItemsPage() {
         }}
         className="mb-5 flex flex-wrap items-center justify-center gap-3"
       >
+        <select
+          value={searchField}
+          onChange={(e) => {
+            setSearchField(
+              e.target.value as "all" | "name" | "type" | "size" | "category",
+            );
+            setPage(1);
+          }}
+          className="input-premium min-w-[155px] font-medium text-slate-700"
+        >
+          <option value="all">ALL FIELDS</option>
+          <option value="name">MODEL NAME</option>
+          <option value="type">ITEM TYPE</option>
+          <option value="size">ITEM SIZE</option>
+          <option value="category">CATEGORY</option>
+        </select>
+
         <input
           type="text"
           value={search}
@@ -230,7 +253,9 @@ export default function ListItemsPage() {
         <button
           type="button"
           onClick={() => {
+            setSearchField("all");
             setSearch("");
+            setAppliedSearch("");
             if (page !== 1) setPage(1);
             else fetchItems();
           }}
@@ -412,17 +437,43 @@ export default function ListItemsPage() {
                   Loading items...
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={9}
-                  className="py-8 text-center text-sm text-slate-500"
-                >
-                  No items found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
+            ) : (() => {
+              const q = appliedSearch.trim().toLowerCase();
+              const displayedRows = !q
+                ? rows
+                : rows.filter((row) => {
+                    const categoryName =
+                      row.category && typeof row.category === "object"
+                        ? row.category.name || ""
+                        : "";
+                    switch (searchField) {
+                      case "name":
+                        return (row.name || "").toLowerCase().includes(q);
+                      case "type":
+                        return (row.type || "").toLowerCase().includes(q);
+                      case "size":
+                        return (row.size || "").toLowerCase().includes(q);
+                      case "category":
+                        return categoryName.toLowerCase().includes(q);
+                      default:
+                        return true;
+                    }
+                  });
+
+              if (displayedRows.length === 0) {
+                return (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="py-8 text-center text-sm text-slate-500"
+                    >
+                      No items found.
+                    </td>
+                  </tr>
+                );
+              }
+
+              return displayedRows.map((row) => {
                 const categoryName =
                   row.category && typeof row.category === "object"
                     ? row.category.name || "-"
@@ -533,8 +584,8 @@ export default function ListItemsPage() {
                     </td>
                   </tr>
                 );
-              })
-            )}
+              });
+            })()}
           </tbody>
         </table>
       </div>
