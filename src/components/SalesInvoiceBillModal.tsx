@@ -420,7 +420,7 @@ export default function SalesInvoiceBillModal({
                 </div>
 
                 {/* Buyer & Invoice Meta */}
-                <div className="grid grid-cols-12 border-b border-black">
+                <div className="grid grid-cols-12">
                   <div className="col-span-6 border-r border-black px-3 py-2 text-[10.5px]">
                     <div className="font-bold">Buyer&apos;s Name and Address</div>
                     <div className="mt-1.5 font-medium uppercase">
@@ -450,7 +450,9 @@ export default function SalesInvoiceBillModal({
                     <div className="h-6 px-3 py-1 text-[10px]" />
                   </div>
                 </div>
+              </div>
 
+              <div className="mt-2 border border-black">
                 {/* Items Table */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-[11px]">
@@ -541,27 +543,27 @@ export default function SalesInvoiceBillModal({
                         );
                       })}
 
-                      {/* Ruled empty rows to match lined bill layout */}
-                      {(() => {
-                        const emptyCount = Math.max(0, 5 - lines.length);
-                        return Array.from({ length: emptyCount }).map((_, idx) => (
-                          <tr
-                            key={`empty-${idx}`}
-                            className={`h-7 print:h-6 ${
-                              idx < emptyCount - 1 ? "border-b border-black" : ""
-                            }`}
-                          >
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
-                            {!staffMode && <td className="border-r border-black" />}
-                            {!staffMode && <td className="border-r border-black" />}
-                            {!staffMode && <td className="border-r border-black" />}
-                            <td className={!staffMode ? "border-r border-black" : ""} />
-                            {!staffMode && <td />}
-                          </tr>
-                        ));
-                      })()}
+                      {/* Vertical-lined empty space matching bill layout */}
+                      {lines.length < 5 && (
+                        <tr
+                          className={
+                            lines.length <= 2
+                              ? "h-28 print:h-24"
+                              : lines.length <= 4
+                                ? "h-16 print:h-14"
+                                : "h-8"
+                          }
+                        >
+                          <td className="border-r border-black" />
+                          <td className="border-r border-black" />
+                          <td className="border-r border-black" />
+                          {!staffMode && <td className="border-r border-black" />}
+                          {!staffMode && <td className="border-r border-black" />}
+                          {!staffMode && <td className="border-r border-black" />}
+                          <td className={!staffMode ? "border-r border-black" : ""} />
+                          {!staffMode && <td />}
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -576,54 +578,47 @@ export default function SalesInvoiceBillModal({
                       <li>3. Order can not cancelled after placing.</li>
                       <li>4. Advance and payment is not refundable, only can be adjusted.</li>
                       <li>5. Delivery date is not fixed, it can be changed.</li>
+                      <li>6. Delivery at customer own risk.</li>
                     </ol>
                   </div>
 
-                  {!staffMode ? (
-                    <div className="col-span-6 text-[10.5px]">
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span className="font-bold">Total Amount</span>
-                        <span>{grandTotal}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Discount (-)</span>
-                        <span>{discount}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Shipping Charges(+)</span>
-                        <span>{shippingCharge}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Extra Charges(+)</span>
-                        <span>{extraCharge}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1 font-bold">
-                        <span>Grand Total</span>
-                        <span>{payableAmount}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Received Amount:</span>
-                        <span>{receivedAmount}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3 py-1">
-                        <span>Due Amount</span>
-                        <span>{dueAmount}</span>
-                      </div>
+                  <div className="col-span-6 text-[10.5px]">
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span className="font-bold">Total Amount :</span>
+                      <span className="font-bold">{grandTotal}</span>
                     </div>
-                  ) : (
-                    <div className="col-span-6 flex items-center justify-center p-3 text-center text-[10.5px] font-semibold uppercase text-slate-500">
-                      Staff Copy — Prices Hidden
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Discount (-) :</span>
+                      <span>{discount}</span>
                     </div>
-                  )}
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Shipping Charges(+) :</span>
+                      <span>{shippingCharge}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Extra Charges(+) :</span>
+                      <span>{extraCharge}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1 font-bold">
+                      <span>Grand Total :</span>
+                      <span>{payableAmount}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Received Amount :</span>
+                      <span>{receivedAmount}</span>
+                    </div>
+                    <div className="flex items-center justify-between px-3 py-1">
+                      <span>Due Amount :</span>
+                      <span>{dueAmount}</span>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Amount in Words */}
-                {!staffMode && (
-                  <div className="border-t border-black px-3 py-1.5 text-[11px]">
-                    <span className="font-bold">Amount in Words : </span>
-                    <span>{numberToWords(payableAmount)} Only</span>
-                  </div>
-                )}
+                <div className="border-t border-black px-3 py-1.5 text-[11px]">
+                  <span className="font-bold">Amount in Words : </span>
+                  <span>{numberToWords(payableAmount)} Only</span>
+                </div>
               </div>
 
               {/* Signature Box */}
