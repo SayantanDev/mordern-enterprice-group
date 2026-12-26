@@ -128,6 +128,7 @@ export default function SalesInvoiceBillModal({
   });
   const [staffMode, setStaffMode] = useState(false);
   const [assignStaffOpen, setAssignStaffOpen] = useState(false);
+  const [printAfterAssign, setPrintAfterAssign] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -321,13 +322,40 @@ export default function SalesInvoiceBillModal({
               <button
                 type="button"
                 disabled={loading || !invoice}
-                onClick={() => setAssignStaffOpen(true)}
+                onClick={() => {
+                  const hasStaff = Boolean(
+                    typeof invoice?.staff === "object"
+                      ? invoice.staff?._id || invoice.staff?.name
+                      : invoice?.staff
+                  );
+                  if (hasStaff) {
+                    triggerPrint(true);
+                  } else {
+                    setPrintAfterAssign(true);
+                    setAssignStaffOpen(true);
+                  }
+                }}
                 className="btn-search px-4"
               >
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
                 Print Staff
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || !invoice}
+                onClick={() => {
+                  setPrintAfterAssign(false);
+                  setAssignStaffOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit Staff
               </button>
 
               <button
@@ -669,7 +697,11 @@ export default function SalesInvoiceBillModal({
             // non-blocking
           }
           onCancelled();
-          triggerPrint(true);
+          if (printAfterAssign) {
+            triggerPrint(true);
+          } else {
+            setStaffMode(true);
+          }
         }}
         onToast={onToast}
       />

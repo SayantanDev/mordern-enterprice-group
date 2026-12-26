@@ -1141,7 +1141,13 @@ export default function SalesInvoicesPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
-                              setAssignStaffInvoiceId(inv.id);
+                              if (inv.invoiceBadgeColor === "green") {
+                                setBillAutoDownload(false);
+                                setBillStaffMode(true);
+                                setBillInvoiceId(inv.id);
+                              } else {
+                                setAssignStaffInvoiceId(inv.id);
+                              }
                             }}
                             className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
                           >
