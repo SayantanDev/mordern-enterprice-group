@@ -54,9 +54,13 @@ export const Supplier: Model<ISupplier> =
 
 // ---------- User (login accounts) ----------
 export const ACCESS = [
+  'DASHBOARD',
   'ITEM',
   'SALES',
+  'PAYMENT IN',
   'SALES RETURN',
+  'CREDIT NOTES',
+  'MONEY RECEIPT',
   'QUOTATION',
   'CUSTOMER',
   'REFERRED BY',
@@ -66,6 +70,7 @@ export const ACCESS = [
   'SUPPLIER',
   'EXPENSE',
   'REPORT',
+  'STAFF CUTTER',
 ] as const;
 
 export type AccessArea = (typeof ACCESS)[number];
@@ -77,6 +82,7 @@ export interface IUser extends BaseFields {
   passwordHash?: string;
   contactNo?: string;
   role: string;
+  employeeType?: 'SHOP' | 'GODOWN';
   roleId?: number;
   permissionType: 'ALL' | 'CUSTOM';
   access: string[];
@@ -103,6 +109,7 @@ const userSchema = new Schema<IUser, UserModelType, IUserMethods>({
   passwordHash: { type: String, select: false },
   contactNo: String,
   role: { type: String, default: 'STAFF' }, // ADMIN, MANAGER, SALES, ...
+  employeeType: { type: String, enum: ['SHOP', 'GODOWN'] },
   roleId: Number,
   permissionType: { type: String, enum: ['ALL', 'CUSTOM'], default: 'ALL' },
   access: [{ type: String, enum: [...ACCESS] }],
@@ -120,6 +127,20 @@ userSchema.methods.checkPassword = async function (pw: string) {
 userSchema.methods.can = function (area: string) {
   return this.role === 'ADMIN' || this.permissionType === 'ALL' || this.access.includes(area);
 };
+
+const existingUserModel = mongoose.models.User;
+const existingAccessEnum = (
+  existingUserModel?.schema.path('access') as unknown as {
+    caster?: { enumValues?: string[] };
+  }
+)?.caster?.enumValues;
+if (
+  existingUserModel &&
+  (!existingUserModel.schema.path('employeeType') ||
+    !existingAccessEnum?.includes('DASHBOARD'))
+) {
+  delete mongoose.models.User;
+}
 
 const CompiledUser =
   (mongoose.models.User as UserModelType) ||

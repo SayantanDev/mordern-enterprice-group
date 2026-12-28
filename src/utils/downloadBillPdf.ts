@@ -62,10 +62,10 @@ function buildPdfFromJpeg(
   imgWidthPx: number,
   imgHeightPx: number
 ): Blob {
-  // A4 portrait in PDF points (72 pt/inch): 595.28 x 841.89
-  const pageW = 595.28;
-  const pageH = 841.89;
-  const margin = 20;
+  // A5 portrait in PDF points (72 pt/inch): 419.53 x 595.28
+  const pageW = 419.53;
+  const pageH = 595.28;
+  const margin = 14;
   const maxW = pageW - margin * 2;
   const maxH = pageH - margin * 2;
 

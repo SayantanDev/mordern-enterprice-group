@@ -405,6 +405,7 @@ export default function Navbar({
                   <p className="text-xs font-bold text-slate-900">{displayName}</p>
                   <p className="mt-0.5 text-[11px] font-medium text-slate-500">
                     @{user?.username || "-"} · {user?.role || "-"}
+                    {user?.employeeType ? ` · ${user.employeeType} EMPLOYEE` : ""}
                   </p>
                 </div>
                 <button

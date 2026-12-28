@@ -20,6 +20,7 @@ export interface CrudOptions<T = Record<string, unknown>, TMethods = object> {
     ctx: ApiContext,
     before?: Record<string, unknown>
   ) => Promise<void> | void;
+  extraQuery?: (q: Record<string, string>) => Record<string, unknown>;
 }
 
 export interface CrudController<T = Record<string, unknown>, TMethods = object> {
@@ -40,7 +41,7 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
   TargetModel: Model<T, TQueryHelpers, TMethods>,
   opts: CrudOptions<T, TMethods> = {}
 ): CrudController<T, TMethods> {
-  const { search = [], filters = [], dateField, populate, sort = { _id: -1 }, prepare, afterSave } = opts;
+  const { search = [], filters = [], dateField, populate, sort = { _id: -1 }, prepare, afterSave, extraQuery } = opts;
 
   const buildQuery = (q: Record<string, string>) => {
     const query: Record<string, unknown> = q.includeDeleted === 'true' ? {} : { isDeleted: { $ne: true } };
@@ -59,12 +60,19 @@ export function crud<T = Record<string, unknown>, TQueryHelpers = object, TMetho
       const r = dateRange(q.from, q.to);
       if (r) query[dateField] = r;
     }
+    if (extraQuery) {
+      const extra = extraQuery(q);
+      if (extra && Object.keys(extra).length > 0) {
+        return { $and: [query, extra] };
+      }
+    }
     return query;
   };
 
   const list = async (ctx: ApiContext) => {
     const q = ctx.query;
-    const fetchAll = String(q.limit || '').toLowerCase() === 'all';
+    const hasSearch = Boolean(q.search && q.search.trim());
+    const fetchAll = String(q.limit || '').toLowerCase() === 'all' || hasSearch;
     const page = fetchAll ? 1 : Math.max(Number(q.page) || 1, 1);
     const limit = fetchAll ? 0 : Math.min(Math.max(Number(q.limit) || 20, 1), 10000);
     let sortSpec: Record<string, 1 | -1> = sort;

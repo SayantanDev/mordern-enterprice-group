@@ -9,6 +9,7 @@ import { getClientAuthHeaders } from "@/utils/clientAuth";
 
 interface BillLine {
   _id?: string;
+  item?: { _id?: number; type?: string } | number;
   itemName?: string;
   cuttingSize?: string;
   description?: string;
@@ -25,6 +26,8 @@ interface BillInvoice {
   invoiceDate?: string;
   customerName?: string;
   customerMobile?: string;
+  customerType?: "CASH" | "CREDIT";
+  customer?: { _id?: number; name?: string; type?: "CASH" | "CREDIT" } | number;
   address?: string;
   items?: BillLine[];
   grandTotal?: number;
@@ -125,6 +128,7 @@ export default function SalesInvoiceBillModal({
   });
   const [staffMode, setStaffMode] = useState(false);
   const [assignStaffOpen, setAssignStaffOpen] = useState(false);
+  const [printAfterAssign, setPrintAfterAssign] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -318,13 +322,40 @@ export default function SalesInvoiceBillModal({
               <button
                 type="button"
                 disabled={loading || !invoice}
-                onClick={() => setAssignStaffOpen(true)}
+                onClick={() => {
+                  const hasStaff = Boolean(
+                    typeof invoice?.staff === "object"
+                      ? invoice.staff?._id || invoice.staff?.name
+                      : invoice?.staff
+                  );
+                  if (hasStaff) {
+                    triggerPrint(true);
+                  } else {
+                    setPrintAfterAssign(true);
+                    setAssignStaffOpen(true);
+                  }
+                }}
                 className="btn-search px-4"
               >
                 <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
                 </svg>
                 Print Staff
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || !invoice}
+                onClick={() => {
+                  setPrintAfterAssign(false);
+                  setAssignStaffOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                </svg>
+                Edit Staff
               </button>
 
               <button
@@ -369,34 +400,47 @@ export default function SalesInvoiceBillModal({
             </div>
           ) : invoice ? (
             /* Printable Bill Container */
-            <div id="invoice-print-area" className="bg-white text-black">
+            <div id="invoice-print-area" className="mx-auto max-w-[720px] bg-white text-black print:max-w-none">
+              {staffMode && (() => {
+                const partyType =
+                  invoice.customerType ||
+                  (typeof invoice.customer === "object" ? invoice.customer?.type : undefined);
+                return (
+                  <div className="mb-1.5 text-center text-sm font-bold uppercase tracking-wide">
+                    {typeof invoice.staff === "object" && invoice.staff?.name
+                      ? `CUTTER : ${invoice.staff.name}`
+                      : "STAFF COPY"}
+                    {partyType ? ` (${partyType})` : ""}
+                  </div>
+                );
+              })()}
               <div className="border border-black">
                 {/* Company Header */}
-                <div className="relative flex items-center justify-center border-b border-black px-4 py-3">
-                  <div className="absolute left-12 hidden sm:block">
-                    <BrandLogo size="lg" />
+                <div className="flex items-center gap-3 border-b border-black px-3 py-2.5">
+                  <div className="shrink-0">
+                    <BrandLogo size="md" />
                   </div>
-                  <div className="text-center">
-                    <h3 className="text-base font-bold uppercase tracking-wide">
+                  <div className="min-w-0 flex-1 text-center">
+                    <h3 className="text-base font-bold uppercase tracking-wide leading-tight">
                       {company.name}
                     </h3>
                     {company.address && (
-                      <p className="mt-0.5 text-[10px] uppercase">
+                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
                         {company.address}
                       </p>
                     )}
                     {company.state && (
-                      <p className="mt-0.5 text-[10px] uppercase">
+                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
                         State : {company.state}
                       </p>
                     )}
-                    <p className="mt-0.5 text-[10px]">
+                    <p className="mt-0.5 text-[9.5px] leading-tight">
                       {company.phone ? `Phone No : ${company.phone}` : ""}
                       {company.phone && company.email ? " " : ""}
-                      {company.email ? `Email :${company.email}` : ""}
+                      {company.email ? `Email : ${company.email}` : ""}
                     </p>
                     {company.gstin && (
-                      <p className="mt-0.5 text-[10px] font-semibold uppercase">
+                      <p className="mt-0.5 text-[9.5px] font-semibold uppercase leading-tight">
                         GSTIN : {company.gstin}
                       </p>
                     )}
@@ -404,10 +448,10 @@ export default function SalesInvoiceBillModal({
                 </div>
 
                 {/* Buyer & Invoice Meta */}
-                <div className="grid grid-cols-1 border-b border-black md:grid-cols-12">
-                  <div className="border-b border-black px-3 py-2 text-[11px] md:col-span-6 md:border-r md:border-b-0">
+                <div className="grid grid-cols-12">
+                  <div className="col-span-6 border-r border-black px-3 py-2 text-[10.5px]">
                     <div className="font-bold">Buyer&apos;s Name and Address</div>
-                    <div className="mt-2 font-medium uppercase">
+                    <div className="mt-1.5 font-medium uppercase">
                       {invoice.customerName || "CASH"}
                     </div>
                     {invoice.customerMobile && (
@@ -420,26 +464,23 @@ export default function SalesInvoiceBillModal({
                     )}
                   </div>
 
-                  <div className="md:col-span-6">
-                    <div className="border-b border-black px-3 py-2 text-[11px]">
-                      <span className="font-bold">Invoice No : </span>
-                      <span>{invoice.invoiceNo}</span>
-                      <span className="ml-4 font-bold">Invoice Date : </span>
-                      <span>{formatBillDate(invoice.invoiceDate)}</span>
+                  <div className="col-span-6">
+                    <div className="border-b border-black px-3 py-1.5 text-[10.5px] leading-snug">
+                      <div>
+                        <span className="font-bold">Invoice No : </span>
+                        <span>{invoice.invoiceNo}</span>
+                      </div>
+                      <div>
+                        <span className="font-bold">Invoice Date : </span>
+                        <span>{formatBillDate(invoice.invoiceDate)}</span>
+                      </div>
                     </div>
-                    <div className="h-8 px-3 py-1.5 text-[11px]">
-                      {staffMode && (
-                        <span className="font-semibold uppercase text-slate-600">
-                          STAFF COPY
-                          {typeof invoice.staff === "object" && invoice.staff?.name
-                            ? ` — CUTTER : ${invoice.staff.name}`
-                            : ""}
-                        </span>
-                      )}
-                    </div>
+                    <div className="h-6 px-3 py-1 text-[10px]" />
                   </div>
                 </div>
+              </div>
 
+              <div className="mt-2 border border-black">
                 {/* Items Table */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-[11px]">
@@ -464,10 +505,12 @@ export default function SalesInvoiceBillModal({
                             Unit Price
                           </th>
                         )}
-                        <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
-                          Total Area
-                        </th>
-                        <th className="w-16 border-r border-black px-2 py-1.5 font-semibold">
+                        {!staffMode && (
+                          <th className="w-24 border-r border-black px-2 py-1.5 font-semibold">
+                            Total Area
+                          </th>
+                        )}
+                        <th className={`w-16 px-2 py-1.5 font-semibold ${!staffMode ? "border-r border-black" : ""}`}>
                           Qty
                         </th>
                         {!staffMode && (
@@ -479,131 +522,131 @@ export default function SalesInvoiceBillModal({
                     </thead>
 
                     <tbody>
-                      {lines.map((line, idx) => (
-                        <tr key={line._id || idx} className="border-b border-black align-top">
-                          <td className="border-r border-black px-2 py-2">
-                            {idx + 1}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            <div className="font-bold uppercase">
-                              {line.itemName || "-"}
-                            </div>
-                            {line.cuttingSize && (
-                              <div className="mt-0.5 text-[10px]">
-                                {line.cuttingSize}
+                      {lines.map((line, idx) => {
+                        const itemType =
+                          typeof line.item === "object" && line.item ? line.item.type : undefined;
+                        const isProduct = String(itemType || "").toUpperCase() === "PRODUCT";
+                        return (
+                          <tr key={line._id || idx} className="border-b border-black align-top">
+                            <td className="border-r border-black px-2 py-2">
+                              {idx + 1}
+                            </td>
+                            <td className="border-r border-black px-2 py-2">
+                              <div className="font-bold uppercase">
+                                {line.itemName || "-"}
                               </div>
+                              {line.cuttingSize && (
+                                <div className="mt-0.5 text-[10px]">
+                                  {line.cuttingSize}
+                                </div>
+                              )}
+                            </td>
+                            <td className="border-r border-black px-2 py-2">
+                              {line.description || ""}
+                            </td>
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.wholesalePrice ?? 0}
+                              </td>
                             )}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            {line.description || ""}
-                          </td>
-                          {!staffMode && (
-                            <td className="border-r border-black px-2 py-2">
-                              {line.wholesalePrice ?? 0}
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.unitPrice ?? 0}
+                              </td>
+                            )}
+                            {!staffMode && (
+                              <td className="border-r border-black px-2 py-2">
+                                {line.area ?? 0}
+                              </td>
+                            )}
+                            <td className={`px-2 py-2 ${!staffMode ? "border-r border-black" : ""}`}>
+                              {isProduct ? (line.quantity ?? 1) : ""}
                             </td>
-                          )}
-                          {!staffMode && (
-                            <td className="border-r border-black px-2 py-2">
-                              {line.unitPrice ?? 0}
-                            </td>
-                          )}
-                          <td className="border-r border-black px-2 py-2">
-                            {line.area ?? 0}
-                          </td>
-                          <td className="border-r border-black px-2 py-2">
-                            {line.quantity ?? 1}
-                          </td>
-                          {!staffMode && (
-                            <td className="px-2 py-2 text-right font-medium">
-                              {line.netPrice ?? 0}
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-
-                      {/* Ruled empty rows to match lined bill layout */}
-                      {(() => {
-                        const emptyCount = Math.max(0, 5 - lines.length);
-                        return Array.from({ length: emptyCount }).map((_, idx) => (
-                          <tr
-                            key={`empty-${idx}`}
-                            className={`h-7 print:h-6 ${
-                              idx < emptyCount - 1 ? "border-b border-black" : ""
-                            }`}
-                          >
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
-                            {!staffMode && <td className="border-r border-black" />}
-                            {!staffMode && <td className="border-r border-black" />}
-                            <td className="border-r border-black" />
-                            <td className="border-r border-black" />
-                            {!staffMode && <td />}
+                            {!staffMode && (
+                              <td className="px-2 py-2 text-right font-medium">
+                                {line.netPrice ?? 0}
+                              </td>
+                            )}
                           </tr>
-                        ));
-                      })()}
+                        );
+                      })}
+
+                      {/* Vertical-lined empty space matching bill layout */}
+                      {lines.length < 5 && (
+                        <tr
+                          className={
+                            lines.length <= 2
+                              ? "h-28 print:h-24"
+                              : lines.length <= 4
+                                ? "h-16 print:h-14"
+                                : "h-8"
+                          }
+                        >
+                          <td className="border-r border-black" />
+                          <td className="border-r border-black" />
+                          <td className="border-r border-black" />
+                          {!staffMode && <td className="border-r border-black" />}
+                          {!staffMode && <td className="border-r border-black" />}
+                          {!staffMode && <td className="border-r border-black" />}
+                          <td className={!staffMode ? "border-r border-black" : ""} />
+                          {!staffMode && <td />}
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
 
                 {/* Terms & Totals Section */}
-                <div className="grid grid-cols-1 border-t border-black md:grid-cols-12">
-                  <div className="border-b border-black px-3 py-2 text-[10.5px] md:col-span-6 md:border-r md:border-b-0">
+                <div className="grid grid-cols-12 border-t border-black">
+                  <div className="col-span-6 border-r border-black px-3 py-2 text-[10px]">
                     <div className="font-bold">Terms &amp; Conditions:</div>
-                    <ol className="mt-1 space-y-0.5 text-[10px] leading-snug">
+                    <ol className="mt-1 space-y-0.5 text-[9.5px] leading-snug">
                       <li>1. Receive your goods between 10days from the delivery date.</li>
                       <li>2. Check your goods before delivery, after deliver goods can not be changed.</li>
                       <li>3. Order can not cancelled after placing.</li>
                       <li>4. Advance and payment is not refundable, only can be adjusted.</li>
                       <li>5. Delivery date is not fixed, it can be changed.</li>
+                      <li>6. Delivery at customer own risk.</li>
                     </ol>
                   </div>
 
-                  {!staffMode ? (
-                    <div className="text-[11px] md:col-span-6">
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span className="font-bold">Total Amount</span>
-                        <span>{grandTotal}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Discount (-)</span>
-                        <span>{discount}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Shipping Charges(+)</span>
-                        <span>{shippingCharge}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Extra Charges(+)</span>
-                        <span>{extraCharge}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1 font-bold">
-                        <span>Grand Total</span>
-                        <span>{payableAmount}</span>
-                      </div>
-                      <div className="flex items-center justify-between border-b border-black px-3 py-1">
-                        <span>Received Amount:</span>
-                        <span>{receivedAmount}</span>
-                      </div>
-                      <div className="flex items-center justify-between px-3 py-1">
-                        <span>Due Amount</span>
-                        <span>{dueAmount}</span>
-                      </div>
+                  <div className="col-span-6 text-[10.5px]">
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span className="font-bold">Total Amount :</span>
+                      <span className="font-bold">{grandTotal}</span>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-center p-4 text-xs font-semibold uppercase text-slate-500 md:col-span-6">
-                      Staff Copy — Prices Hidden
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Discount (-) :</span>
+                      <span>{discount}</span>
                     </div>
-                  )}
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Shipping Charges(+) :</span>
+                      <span>{shippingCharge}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Extra Charges(+) :</span>
+                      <span>{extraCharge}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1 font-bold">
+                      <span>Grand Total :</span>
+                      <span>{payableAmount}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-b border-black px-3 py-1">
+                      <span>Received Amount :</span>
+                      <span>{receivedAmount}</span>
+                    </div>
+                    <div className="flex items-center justify-between px-3 py-1">
+                      <span>Due Amount :</span>
+                      <span>{dueAmount}</span>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Amount in Words */}
-                {!staffMode && (
-                  <div className="border-t border-black px-3 py-1.5 text-[11px]">
-                    <span className="font-bold">Amount in Words : </span>
-                    <span>{numberToWords(payableAmount)} Only</span>
-                  </div>
-                )}
+                <div className="border-t border-black px-3 py-1.5 text-[11px]">
+                  <span className="font-bold">Amount in Words : </span>
+                  <span>{numberToWords(payableAmount)} Only</span>
+                </div>
               </div>
 
               {/* Signature Box */}
@@ -654,7 +697,11 @@ export default function SalesInvoiceBillModal({
             // non-blocking
           }
           onCancelled();
-          triggerPrint(true);
+          if (printAfterAssign) {
+            triggerPrint(true);
+          } else {
+            setStaffMode(true);
+          }
         }}
         onToast={onToast}
       />

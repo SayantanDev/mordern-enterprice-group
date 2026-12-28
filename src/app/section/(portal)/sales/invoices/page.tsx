@@ -6,6 +6,8 @@ import type { SalesInvoiceRow } from "@/data/salesDemo";
 type SalesInvoiceTableRow = SalesInvoiceRow & {
   hasMixedStatuses?: boolean;
   lineStatuses?: string[];
+  isCreditCustomer?: boolean;
+  cuttingSizes?: string[];
 };
 import UpdateSalesInvoiceModal from "@/components/UpdateSalesInvoiceModal";
 import SalesInvoiceBillModal from "@/components/SalesInvoiceBillModal";
@@ -44,6 +46,7 @@ interface ApiSalesInvoice {
   isDelivered?: boolean;
   staff?: { name?: string } | number;
   addedBy?: { fullName?: string; username?: string } | number;
+  quotationAddedBy?: { fullName?: string; username?: string } | number;
   items?: ApiSalesLine[];
 }
 
@@ -115,11 +118,25 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
     typeof doc.staff === "object" && doc.staff ? doc.staff : undefined;
   const addedByObj =
     typeof doc.addedBy === "object" && doc.addedBy ? doc.addedBy : undefined;
+  const quotationAddedByObj =
+    typeof doc.quotationAddedBy === "object" && doc.quotationAddedBy
+      ? doc.quotationAddedBy
+      : undefined;
+
+  const quotationCreator =
+    quotationAddedByObj?.fullName || quotationAddedByObj?.username;
+  const invoiceCreator =
+    addedByObj?.fullName || addedByObj?.username;
 
   const staffPrimary =
-    addedByObj?.fullName || addedByObj?.username || staffObj?.name || "ADMIN";
-  const staffSecondary =
-    staffObj?.name && staffObj.name !== staffPrimary
+    quotationCreator || invoiceCreator || staffObj?.name || "ADMIN";
+  const staffSecondary = quotationCreator
+    ? invoiceCreator && invoiceCreator !== staffPrimary
+      ? invoiceCreator
+      : staffObj?.name && staffObj.name !== staffPrimary
+        ? staffObj.name
+        : undefined
+    : staffObj?.name && staffObj.name !== staffPrimary
       ? staffObj.name
       : undefined;
 
@@ -135,11 +152,15 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
       ? lineStatuses.every((s) => s === "D")
       : Boolean(doc.isDelivered);
 
+  const hasCutter = Boolean(
+    staffObj?.name || (typeof doc.staff === "number" && doc.staff > 0),
+  );
+
   return {
     id: String(doc._id ?? doc.id ?? ""),
     invoiceNo: doc.invoiceNo || "",
-    invoiceBadgeColor:
-      (doc.customerType || custObj?.type) === "CREDIT" ? "blue" : "green",
+    invoiceBadgeColor: hasCutter ? "green" : "blue",
+    isCreditCustomer: (doc.customerType || custObj?.type) === "CREDIT",
     customerId,
     customerName: doc.customerName || custObj?.name || "CASH",
     customerPhone: doc.customerMobile || custObj?.mobile || undefined,
@@ -150,6 +171,9 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
     statusDelivered,
     hasMixedStatuses,
     lineStatuses,
+    cuttingSizes: Array.isArray(doc.items)
+      ? doc.items.map((it) => it.cuttingSize || "").filter(Boolean)
+      : [],
     txnDate: formatTxnDate(doc.invoiceDate),
     staffPrimary: staffPrimary.toUpperCase(),
     staffSecondary: staffSecondary ? staffSecondary.toUpperCase() : undefined,
@@ -164,6 +188,7 @@ export default function SalesInvoicesPage() {
     | "total"
     | "due"
     | "generatedBy"
+    | "cuttingSize"
   >("invoiceNo");
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -236,6 +261,8 @@ export default function SalesInvoicesPage() {
       search?: string;
       from?: string;
       to?: string;
+      paymentStatus?: string;
+      deliveryStatus?: string;
     }) => {
       setLoading(true);
       setError(null);
@@ -250,6 +277,8 @@ export default function SalesInvoicesPage() {
         if (opts?.search) params.set("search", opts.search);
         if (opts?.from) params.set("from", opts.from);
         if (opts?.to) params.set("to", opts.to);
+        if (opts?.paymentStatus) params.set("paymentStatus", opts.paymentStatus);
+        if (opts?.deliveryStatus) params.set("deliveryStatus", opts.deliveryStatus);
 
         const res = await fetch(`/api/sales-invoices?${params.toString()}`, {
           headers: getClientAuthHeaders(),
@@ -291,6 +320,8 @@ export default function SalesInvoicesPage() {
       search: searchQuery.trim() || undefined,
       from: dateFrom || undefined,
       to: dateTo || undefined,
+      paymentStatus: paymentFilter || undefined,
+      deliveryStatus: deliveryFilter || undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, limit]);
@@ -304,6 +335,8 @@ export default function SalesInvoicesPage() {
         search: searchQuery.trim() || undefined,
         from: dateFrom || undefined,
         to: dateTo || undefined,
+        paymentStatus: paymentFilter || undefined,
+        deliveryStatus: deliveryFilter || undefined,
       }),
     {
       paused: Boolean(
@@ -329,12 +362,14 @@ export default function SalesInvoicesPage() {
           search: q || undefined,
           from: dateFrom || undefined,
           to: dateTo || undefined,
+          paymentStatus: paymentFilter || undefined,
+          deliveryStatus: deliveryFilter || undefined,
         });
       }
     }, 300);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, searchField, dateFrom, dateTo]);
+  }, [searchQuery, searchField, dateFrom, dateTo, paymentFilter, deliveryFilter]);
 
   async function openChangeStatusModal(inv: SalesInvoiceRow) {
     setStatusModalLoading(true);
@@ -568,6 +603,10 @@ export default function SalesInvoicesPage() {
           inv.staffPrimary.toLowerCase().includes(q) ||
           (inv.staffSecondary || "").toLowerCase().includes(q)
         );
+      case "cuttingSize":
+        return (inv.cuttingSizes || []).some((cs) =>
+          cs.toLowerCase().includes(q),
+        );
       default:
         return true;
     }
@@ -598,6 +637,8 @@ export default function SalesInvoicesPage() {
               search: searchQuery.trim() || undefined,
               from: dateFrom || undefined,
               to: dateTo || undefined,
+              paymentStatus: paymentFilter || undefined,
+              deliveryStatus: deliveryFilter || undefined,
             });
         }}
         className="mb-5 flex flex-wrap items-center gap-3"
@@ -611,8 +652,8 @@ export default function SalesInvoicesPage() {
                 | "customerName"
                 | "customerMobile"
                 | "total"
-                
-                | "generatedBy",
+                | "generatedBy"
+                | "cuttingSize",
             )
           }
           className="input-premium min-w-[155px] font-medium text-slate-700"
@@ -621,8 +662,8 @@ export default function SalesInvoicesPage() {
           <option value="customerName">CUSTOMER NAME</option>
           <option value="customerMobile">CUSTOMER MOBILE</option>
           <option value="total">TOTAL</option>
-         
           <option value="generatedBy">GENERATED BY</option>
+          <option value="cuttingSize">CUTTING SIZE / IMEI NO</option>
         </select> 
 
         <input
@@ -909,7 +950,7 @@ export default function SalesInvoicesPage() {
                     ? "border-[#54b800]/60 text-[#3f8f00]"
                     : "border-blue-500/60 text-blue-600";
 
-                const isCreditCustomer = inv.invoiceBadgeColor === "blue";
+                const isCreditCustomer = Boolean(inv.isCreditCustomer);
 
                 return (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
@@ -1023,7 +1064,7 @@ export default function SalesInvoicesPage() {
                               totalAmount: inv.total,
                               dueAmount: inv.due,
                               payAmount: inv.due,
-                              mode: "CASH",
+                              mode: "",
                               txnNo: "",
                               customerName: inv.customerName,
                               paymentDate: todayStr,
@@ -1100,7 +1141,13 @@ export default function SalesInvoicesPage() {
                             type="button"
                             onClick={() => {
                               setOpenPrintId(null);
-                              setAssignStaffInvoiceId(inv.id);
+                              if (inv.invoiceBadgeColor === "green") {
+                                setBillAutoDownload(false);
+                                setBillStaffMode(true);
+                                setBillInvoiceId(inv.id);
+                              } else {
+                                setAssignStaffInvoiceId(inv.id);
+                              }
                             }}
                             className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
                           >

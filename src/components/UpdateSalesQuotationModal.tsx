@@ -24,6 +24,7 @@ interface ReferredByOption {
 interface CatalogItem {
   _id: number;
   name: string;
+  type?: string;
   uom?: string | { _id?: number; name?: string; shortName?: string };
   salesPrice?: number;
   salePrice?: number;
@@ -70,13 +71,17 @@ function toInputDate(val?: string | Date | null): string {
 
 function calcLine(
   line: EditableQuotationLine,
-  recalcArea: boolean
+  recalcArea: boolean,
+  itemType?: string
 ): EditableQuotationLine {
   const height = Number(line.height) || 0;
   const width = Number(line.width) || 0;
+  const isService = String(itemType || "").toUpperCase() === "SERVICE";
   const area =
-    recalcArea && height > 0 && width > 0
-      ? round2((height * width) / 144)
+    recalcArea && (isService ? height > 0 || width > 0 : height > 0 && width > 0)
+      ? isService
+        ? round2(((height + width) * 2) / 12)
+        : round2((height * width) / 144)
       : Number(line.area) || 0;
   const quantity = Number(line.quantity) || 0;
   const unitPrice = Number(line.unitPrice) || 0;
@@ -311,24 +316,34 @@ export default function UpdateSalesQuotationModal({
     recalcArea = false
   ) {
     setLines((prev) =>
-      prev.map((l, i) =>
-        i === index ? calcLine({ ...l, ...patch }, recalcArea) : l
-      )
+      prev.map((l, i) => {
+        if (i !== index) return l;
+        const merged = { ...l, ...patch };
+        const matchedItem = catalogItems.find(
+          (c) => (merged.item ? c._id === merged.item : false) || c.name === merged.itemName,
+        );
+        return calcLine(merged, recalcArea, matchedItem?.type);
+      })
     );
   }
 
   function handleItemSelect(index: number, selectedName: string) {
     const found = catalogItems.find((c) => c.name === selectedName);
+    const hasDimensions = Boolean(lines[index]?.height || lines[index]?.width);
     if (found) {
-      updateLine(index, {
-        item: found._id,
-        itemName: found.name,
-        uom: getUomLabel(found.uom) || lines[index]?.uom || "",
-        unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
-        wholesalePrice: Number(found.wholesalePrice) || 0,
-      });
+      updateLine(
+        index,
+        {
+          item: found._id,
+          itemName: found.name,
+          uom: getUomLabel(found.uom) || lines[index]?.uom || "",
+          unitPrice: Number(found.salesPrice ?? found.salePrice) || 0,
+          wholesalePrice: Number(found.wholesalePrice) || 0,
+        },
+        hasDimensions
+      );
     } else {
-      updateLine(index, { item: undefined, itemName: selectedName });
+      updateLine(index, { item: undefined, itemName: selectedName }, hasDimensions);
     }
   }
 

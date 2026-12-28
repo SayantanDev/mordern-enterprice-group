@@ -36,7 +36,7 @@ export const employees = crud(M.Employee, {
 
 // Items — the portal lets you create a category/brand inline ("newCategory" / "newBrand")
 const baseItems = crud(M.Item, {
-  search: ['name', 'code', 'description', 'hsnSac'],
+  search: ['name', 'code', 'size', 'description', 'hsnSac'],
   filters: ['type', 'category', 'brand', 'uom', 'isAvailable'],
   populate: [
     { path: 'category', select: 'name' },
@@ -205,8 +205,8 @@ export const expenses = crud(M.Expense, {
 
 // Users (admin only) — passwords are never returned
 export const users = crud(M.User, {
-  search: ['fullName', 'username', 'contactNo', 'empId'],
-  filters: ['role', 'isActive'],
+  search: ['fullName', 'username', 'contactNo', 'empId', 'employeeType'],
+  filters: ['role', 'employeeType', 'isActive'],
   prepare: async (body, _ctx, existing) => {
     if (!existing && (!body.username || !body.fullName || !body.password)) {
       throw bad('fullName, username and password are required');
@@ -221,6 +221,10 @@ export const users = crud(M.User, {
       delete body.password;
     }
     if (body.role) body.role = String(body.role).toUpperCase();
+    if (body.employeeType !== undefined) {
+      const et = String(body.employeeType || '').trim().toUpperCase();
+      body.employeeType = et === 'SHOP' || et === 'GODOWN' ? et : undefined;
+    }
     return body;
   },
 });

@@ -50,6 +50,13 @@ interface PayNowModalProps {
   onToast: (msg: string) => void;
 }
 
+interface PaymentRowEntry {
+  payAmount: number;
+  mode: string;
+  txnNo: string;
+  customerName: string;
+}
+
 export default function PayNowModal({
   target,
   onClose,
@@ -57,10 +64,9 @@ export default function PayNowModal({
   onToast,
 }: PayNowModalProps) {
   const [paymentDate, setPaymentDate] = useState("");
-  const [payAmount, setPayAmount] = useState<number>(0);
-  const [mode, setMode] = useState("CASH");
-  const [txnNo, setTxnNo] = useState("");
-  const [customerName, setCustomerName] = useState("");
+  const [paymentRows, setPaymentRows] = useState<PaymentRowEntry[]>([
+    { payAmount: 0, mode: "", txnNo: "", customerName: "" },
+  ]);
   const [applyDiscount, setApplyDiscount] = useState<"NO" | "YES">("NO");
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [remarks, setRemarks] = useState("");
@@ -79,14 +85,24 @@ export default function PayNowModal({
     });
   }
 
+  function updatePaymentRow(idx: number, patch: Partial<PaymentRowEntry>) {
+    setPaymentRows((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, ...patch } : r))
+    );
+  }
+
   useEffect(() => {
     if (!target) return;
     idemKeyRef.current = createIdempotencyKey();
     setPaymentDate(target.paymentDate || "");
-    setPayAmount(target.payAmount);
-    setMode(target.mode || "CASH");
-    setTxnNo(target.txnNo || "");
-    setCustomerName(target.customerName || "");
+    setPaymentRows([
+      {
+        payAmount: target.payAmount,
+        mode: target.mode || "",
+        txnNo: target.txnNo || "",
+        customerName: target.customerName || "",
+      },
+    ]);
     setApplyDiscount(target.hasDiscount ? "YES" : "NO");
     setDiscountAmount(target.discountApplied || 0);
     setRemarks(target.remarks || "");
@@ -113,22 +129,28 @@ export default function PayNowModal({
   if (!target) return null;
 
   const isEdit = Boolean(target.paymentId);
+  const totalPayAmount = paymentRows.reduce(
+    (s, r) => s + (Number(r.payAmount) || 0),
+    0
+  );
 
   const validationIssues: ValidationIssue[] = [];
-  if (fieldErrors.payAmount) {
-    validationIssues.push({
-      field: "payAmount",
-      label: "Pay Amount",
-      message: fieldErrors.payAmount,
-    });
-  }
-  if (fieldErrors.mode) {
-    validationIssues.push({
-      field: "mode",
-      label: "Payment Mode",
-      message: fieldErrors.mode,
-    });
-  }
+  paymentRows.forEach((_, idx) => {
+    if (fieldErrors[`payAmount_${idx}`]) {
+      validationIssues.push({
+        field: `payAmount_${idx}`,
+        label: paymentRows.length > 1 ? `Pay Amount #${idx + 1}` : "Pay Amount",
+        message: fieldErrors[`payAmount_${idx}`],
+      });
+    }
+    if (fieldErrors[`mode_${idx}`]) {
+      validationIssues.push({
+        field: `mode_${idx}`,
+        label: paymentRows.length > 1 ? `Payment Mode #${idx + 1}` : "Payment Mode",
+        message: fieldErrors[`mode_${idx}`],
+      });
+    }
+  });
   if (fieldErrors.discountAmount) {
     validationIssues.push({
       field: "discountAmount",
@@ -144,14 +166,16 @@ export default function PayNowModal({
 
     const errors: Record<string, string> = {};
     let firstField: string | null = null;
-    if (!(Number(payAmount) > 0)) {
-      errors.payAmount = "Pay Amount must be greater than 0";
-      firstField ||= "payAmount";
-    }
-    if (!mode) {
-      errors.mode = "Please select a Payment Mode";
-      firstField ||= "mode";
-    }
+    paymentRows.forEach((row, idx) => {
+      if (!(Number(row.payAmount) > 0)) {
+        errors[`payAmount_${idx}`] = "Pay Amount must be greater than 0";
+        firstField ||= `payAmount_${idx}`;
+      }
+      if (!row.mode) {
+        errors[`mode_${idx}`] = "Please select a Payment Mode";
+        firstField ||= `mode_${idx}`;
+      }
+    });
     if (applyDiscount === "YES" && Number(discountAmount) < 0) {
       errors.discountAmount = "Discount Amount cannot be negative";
       firstField ||= "discountAmount";
@@ -165,36 +189,44 @@ export default function PayNowModal({
 
     setSubmitting(true);
     try {
-      const payload: Record<string, unknown> = {
-        amount: Number(payAmount),
-        mode,
-        txnNo: txnNo.trim(),
-        customerName: customerName.trim(),
-        hasDiscount: applyDiscount === "YES",
-        discountApplied: applyDiscount === "YES" ? Number(discountAmount) || 0 : 0,
-        remarks: remarks.trim(),
-        ...(paymentDate ? { paymentDate } : {}),
-        ...(target.invoiceId ? { invoice: Number(target.invoiceId) } : {}),
-      };
+      const baseKey = idemKeyRef.current || createIdempotencyKey();
+      const rowsToSubmit = isEdit ? [paymentRows[0]] : paymentRows;
 
-      const url = isEdit
-        ? `/api/sales-payments/${target.paymentId}`
-        : "/api/sales-payments";
-      const method = isEdit ? "PUT" : "POST";
+      for (let idx = 0; idx < rowsToSubmit.length; idx++) {
+        const row = rowsToSubmit[idx];
+        const isCash = row.mode.toUpperCase() === "CASH";
+        const payload: Record<string, unknown> = {
+          amount: Number(row.payAmount),
+          mode: row.mode,
+          txnNo: isCash ? "" : row.txnNo.trim(),
+          customerName: isCash ? "" : row.customerName.trim(),
+          hasDiscount: idx === 0 && applyDiscount === "YES",
+          discountApplied:
+            idx === 0 && applyDiscount === "YES" ? Number(discountAmount) || 0 : 0,
+          remarks: remarks.trim(),
+          ...(paymentDate ? { paymentDate } : {}),
+          ...(target.invoiceId ? { invoice: Number(target.invoiceId) } : {}),
+        };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          "x-idempotency-key": idemKeyRef.current || createIdempotencyKey(),
-          ...getClientAuthHeaders(),
-        },
-        body: JSON.stringify(payload),
-      });
+        const url = isEdit
+          ? `/api/sales-payments/${target.paymentId}`
+          : "/api/sales-payments";
+        const method = isEdit ? "PUT" : "POST";
 
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        throw new Error(json.error || "Failed to save payment");
+        const res = await fetch(url, {
+          method,
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key": isEdit ? baseKey : `${baseKey}-${idx}`,
+            ...getClientAuthHeaders(),
+          },
+          body: JSON.stringify(payload),
+        });
+
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          throw new Error(json.error || "Failed to save payment");
+        }
       }
       idemKeyRef.current = createIdempotencyKey();
 
@@ -295,83 +327,132 @@ export default function PayNowModal({
           />
         </div>
 
-        {/* Pay Amount & Payment Mode */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div data-validation-field="payAmount">
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
-              Pay Amount <span className="text-red-500">*</span>
-            </label>
-            <NumberInput
-              value={payAmount}
-              onValueChange={(val) => {
-                setPayAmount(val);
-                clearFieldError("payAmount");
-              }}
-              placeholder="PAY AMOUNT"
-              className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
-                Boolean(fieldErrors.payAmount)
-              )}`}
-            />
-            <FieldError message={fieldErrors.payAmount} />
-            <p className="mt-1 text-[10.5px] text-slate-500">
-              Remaining Due: ₹{" "}
-              {Math.max(
-                0,
-                Math.round(
-                  (target.dueAmount -
-                    payAmount -
-                    (applyDiscount === "YES" ? discountAmount : 0)) *
-                    100
-                ) / 100
-              )}
-            </p>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
-              Payment Mode <span className="text-red-500">*</span>
-            </label>
-            <select
-              data-validation-field="mode"
-              value={mode}
-              onChange={(e) => {
-                setMode(e.target.value);
-                clearFieldError("mode");
-              }}
-              className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
-                Boolean(fieldErrors.mode)
-              )}`}
-            >
-              {PAYMENT_MODE_OPTIONS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-            <FieldError message={fieldErrors.mode} />
-          </div>
-        </div>
+        {/* Payment Rows (Pay Amount & Payment Mode, with + / - split rows) */}
+        {paymentRows.map((row, idx) => {
+          const showRowTxn = Boolean(row.mode) && row.mode.toUpperCase() !== "CASH";
+          return (
+            <div key={idx} className="space-y-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div data-validation-field={`payAmount_${idx}`}>
+                  <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
+                    Pay Amount <span className="text-red-500">*</span>
+                  </label>
+                  <NumberInput
+                    value={row.payAmount}
+                    onValueChange={(val) => {
+                      updatePaymentRow(idx, { payAmount: val });
+                      clearFieldError(`payAmount_${idx}`);
+                    }}
+                    placeholder="PAY AMOUNT"
+                    className={`h-9 w-full rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
+                      Boolean(fieldErrors[`payAmount_${idx}`])
+                    )}`}
+                  />
+                  <FieldError message={fieldErrors[`payAmount_${idx}`]} />
+                  {idx === paymentRows.length - 1 && (
+                    <p className="mt-1 text-[10.5px] text-slate-500">
+                      Remaining Due: ₹{" "}
+                      {Math.max(
+                        0,
+                        Math.round(
+                          (target.dueAmount -
+                            totalPayAmount -
+                            (applyDiscount === "YES" ? discountAmount : 0)) *
+                            100
+                        ) / 100
+                      )}
+                    </p>
+                  )}
+                </div>
 
-        {/* Txn No & Customer Name */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Txn No</label>
-            <input
-              type="text"
-              value={txnNo}
-              onChange={(e) => setTxnNo(e.target.value)}
-              placeholder="TXN NO"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Customer Name</label>
-            <input
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="CUSTOMER NAME"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-            />
-          </div>
-        </div>
+                <div>
+                  <label className="mb-1.5 block text-[12px] font-medium text-slate-700">
+                    Payment Mode <span className="text-red-500">*</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      data-validation-field={`mode_${idx}`}
+                      value={row.mode}
+                      onChange={(e) => {
+                        updatePaymentRow(idx, { mode: e.target.value });
+                        clearFieldError(`mode_${idx}`);
+                      }}
+                      className={`h-9 flex-1 rounded-lg border px-3 text-[12.5px] transition ${fieldControlClass(
+                        Boolean(fieldErrors[`mode_${idx}`])
+                      )}`}
+                    >
+                      <option value="">SELECT PAYMENT MODE</option>
+                      {PAYMENT_MODE_OPTIONS.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    {!isEdit && (
+                      idx === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentRows((prev) => [
+                              ...prev,
+                              {
+                                payAmount: 0,
+                                mode: "",
+                                txnNo: "",
+                                customerName: target.customerName || "",
+                              },
+                            ])
+                          }
+                          title="Add Payment Row"
+                          aria-label="Add Payment Row"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0d9488] text-base font-bold text-white transition-colors hover:bg-[#0f766e]"
+                        >
+                          +
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentRows((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          title="Remove Payment Row"
+                          aria-label="Remove Payment Row"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#dc2626] text-base font-bold text-white transition-colors hover:bg-red-700"
+                        >
+                          −
+                        </button>
+                      )
+                    )}
+                  </div>
+                  <FieldError message={fieldErrors[`mode_${idx}`]} />
+                </div>
+              </div>
+
+              {showRowTxn && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Txn No</label>
+                    <input
+                      type="text"
+                      value={row.txnNo}
+                      onChange={(e) => updatePaymentRow(idx, { txnNo: e.target.value })}
+                      placeholder="TXN NO."
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-[12px] font-medium text-slate-700">Customer Name</label>
+                    <input
+                      type="text"
+                      value={row.customerName}
+                      onChange={(e) => updatePaymentRow(idx, { customerName: e.target.value })}
+                      placeholder="CUSTOMER NAME"
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-[12.5px] text-slate-800 placeholder:text-slate-400 transition focus:border-amber-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/20"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
 
         {/* Apply Discount & Discount Amount */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

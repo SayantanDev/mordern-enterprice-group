@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import ManageStockModal from "@/components/ManageStockModal";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 
@@ -27,6 +28,9 @@ interface ItemRow {
 
 export default function ListItemsPage() {
   const [rows, setRows] = useState<ItemRow[]>([]);
+  const [searchField, setSearchField] = useState<
+    "all" | "name" | "type" | "size" | "category"
+  >("all");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -38,25 +42,22 @@ export default function ListItemsPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ItemRow | null>(null);
   const [stockModal, setStockModal] = useState<ItemRow | null>(null);
-  const [draftGodown, setDraftGodown] = useState(0);
-  const [draftShop, setDraftShop] = useState(0);
-  const [transferring, setTransferring] = useState(false);
-  const [transferError, setTransferError] = useState<string | null>(null);
-  const [transferSaved, setTransferSaved] = useState(false);
-  const saveTimerRef = useRef<number | null>(null);
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      const trimmed = appliedSearch.trim();
+      const clientOnlyField =
+        Boolean(trimmed) && (searchField === "type" || searchField === "category");
       const params = new URLSearchParams({
         populate: "1",
         withStock: "1",
         page: String(page),
-        limit: String(limit),
+        limit: clientOnlyField ? "all" : String(limit),
       });
-      if (appliedSearch.trim()) {
-        params.set("search", appliedSearch.trim());
+      if (trimmed && !clientOnlyField) {
+        params.set("search", trimmed);
       }
       const res = await fetch(`/api/items?${params.toString()}`, {
         headers: getClientAuthHeaders(),
@@ -73,7 +74,7 @@ export default function ListItemsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, limit, appliedSearch]);
+  }, [page, limit, appliedSearch, searchField]);
 
   useEffect(() => {
     fetchItems();
@@ -126,90 +127,8 @@ export default function ListItemsPage() {
       setDeletingId(null);
     }
   }
-  function roundStock(n: number): number {
-    return Math.round((n + Number.EPSILON) * 100) / 100;
-  }
-
   function openStockSplitModal(row: ItemRow) {
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const totalAvail = Math.max(
-      0,
-      row.availableQuantity ?? (row.godownStock ?? 0) + (row.shopStock ?? 0),
-    );
-    const s = Math.min(Math.max(0, row.shopStock ?? 0), totalAvail);
-    const g = roundStock(Math.max(0, totalAvail - s));
-    setDraftGodown(g);
-    setDraftShop(s);
-    setTransferError(null);
-    setTransferSaved(false);
     setStockModal(row);
-  }
-
-  function scheduleAutoSave(itemId: number, nextShop: number, nextGodown: number) {
-    if (saveTimerRef.current) {
-      window.clearTimeout(saveTimerRef.current);
-    }
-    setTransferSaved(false);
-    setRows((prev) =>
-      prev.map((r) =>
-        r._id === itemId ? { ...r, shopStock: nextShop, godownStock: nextGodown } : r,
-      ),
-    );
-    saveTimerRef.current = window.setTimeout(async () => {
-      setTransferring(true);
-      setTransferError(null);
-      try {
-        const res = await fetch(`/api/items/${itemId}/transfer`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...getClientAuthHeaders(),
-          },
-          body: JSON.stringify({ shopStock: nextShop }),
-        });
-        const json = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!res.ok) throw new Error(json?.error || "Stock update failed");
-        setTransferSaved(true);
-      } catch (err) {
-        setTransferError(err instanceof Error ? err.message : "Stock update failed");
-        fetchItems();
-      } finally {
-        setTransferring(false);
-      }
-    }, 200);
-  }
-
-  function updateGodownSplit(nextG: number) {
-    if (!stockModal) return;
-    const totalAvail = Math.max(
-      0,
-      stockModal.availableQuantity ??
-        (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
-    );
-    const clampedG = Math.min(Math.max(0, roundStock(nextG)), totalAvail);
-    const nextS = roundStock(totalAvail - clampedG);
-    setDraftGodown(clampedG);
-    setDraftShop(nextS);
-    setTransferError(null);
-    scheduleAutoSave(stockModal._id, nextS, clampedG);
-  }
-
-  function updateShopSplit(nextS: number) {
-    if (!stockModal) return;
-    const totalAvail = Math.max(
-      0,
-      stockModal.availableQuantity ??
-        (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
-    );
-    const clampedS = Math.min(Math.max(0, roundStock(nextS)), totalAvail);
-    const nextG = roundStock(totalAvail - clampedS);
-    setDraftShop(clampedS);
-    setDraftGodown(nextG);
-    setTransferError(null);
-    scheduleAutoSave(stockModal._id, clampedS, nextG);
   }
 
   async function handleDownload() {
@@ -294,6 +213,23 @@ export default function ListItemsPage() {
         }}
         className="mb-5 flex flex-wrap items-center justify-center gap-3"
       >
+        <select
+          value={searchField}
+          onChange={(e) => {
+            setSearchField(
+              e.target.value as "all" | "name" | "type" | "size" | "category",
+            );
+            setPage(1);
+          }}
+          className="input-premium min-w-[155px] font-medium text-slate-700"
+        >
+          <option value="all">ALL FIELDS</option>
+          <option value="name">MODEL NAME</option>
+          <option value="type">ITEM TYPE</option>
+          <option value="size">ITEM SIZE</option>
+          <option value="category">CATEGORY</option>
+        </select>
+
         <input
           type="text"
           value={search}
@@ -317,7 +253,9 @@ export default function ListItemsPage() {
         <button
           type="button"
           onClick={() => {
+            setSearchField("all");
             setSearch("");
+            setAppliedSearch("");
             if (page !== 1) setPage(1);
             else fetchItems();
           }}
@@ -499,17 +437,43 @@ export default function ListItemsPage() {
                   Loading items...
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={9}
-                  className="py-8 text-center text-sm text-slate-500"
-                >
-                  No items found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => {
+            ) : (() => {
+              const q = appliedSearch.trim().toLowerCase();
+              const displayedRows = !q
+                ? rows
+                : rows.filter((row) => {
+                    const categoryName =
+                      row.category && typeof row.category === "object"
+                        ? row.category.name || ""
+                        : "";
+                    switch (searchField) {
+                      case "name":
+                        return (row.name || "").toLowerCase().includes(q);
+                      case "type":
+                        return (row.type || "").toLowerCase().includes(q);
+                      case "size":
+                        return (row.size || "").toLowerCase().includes(q);
+                      case "category":
+                        return categoryName.toLowerCase().includes(q);
+                      default:
+                        return true;
+                    }
+                  });
+
+              if (displayedRows.length === 0) {
+                return (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="py-8 text-center text-sm text-slate-500"
+                    >
+                      No items found.
+                    </td>
+                  </tr>
+                );
+              }
+
+              return displayedRows.map((row) => {
                 const categoryName =
                   row.category && typeof row.category === "object"
                     ? row.category.name || "-"
@@ -551,21 +515,32 @@ export default function ListItemsPage() {
                       title={`Opening: ${row.openingStock ?? 0} | Purchased: ${row.purchasedQty ?? 0} | Pur. Return: ${row.purchaseReturnQty ?? 0} | Sold: ${row.soldQty ?? 0} | Sale Return: ${row.salesReturnQty ?? 0}`}
                     >
                       {(() => {
+                        const isAccessories =
+                          String(row.type || "").toUpperCase() === "ACCESSORIES";
                         const g = row.godownStock ?? 0;
                         const s = row.shopStock ?? 0;
                         const qty = row.availableQuantity ?? g + s;
                         const badgeClass =
                           qty > 0
-                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                             : qty < 0
                               ? "border-rose-200 bg-rose-50 text-rose-700"
-                              : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200";
+                              : "border-slate-200 bg-slate-100 text-slate-600";
+                        if (!isAccessories) {
+                          return (
+                            <span
+                              className={`inline-flex min-w-[36px] items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${badgeClass}`}
+                            >
+                              {qty}
+                            </span>
+                          );
+                        }
                         return (
                           <button
                             type="button"
                             onClick={() => openStockSplitModal(row)}
                             title="Click to manage Godown / Shop stock"
-                            className={`inline-flex min-w-[36px] cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${badgeClass}`}
+                            className={`inline-flex min-w-[36px] cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors hover:brightness-95 ${badgeClass}`}
                           >
                             {qty}
                             <span className="font-normal text-[9px] text-slate-500">
@@ -609,8 +584,8 @@ export default function ListItemsPage() {
                     </td>
                   </tr>
                 );
-              })
-            )}
+              });
+            })()}
           </tbody>
         </table>
       </div>
@@ -652,154 +627,17 @@ export default function ListItemsPage() {
           </button>
         </div>
       </div>
-      {stockModal && (
-        <div
-          onClick={() => setStockModal(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[420px] rounded-lg bg-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-              <h2 className="text-[15px] font-bold text-slate-900">
-                Manage Stock
-              </h2>
-              <button
-                type="button"
-                onClick={() => setStockModal(null)}
-                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
-            </div>
-
-            <div className="px-5 py-4">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <p className="text-[12px] font-semibold uppercase text-slate-700">
-                  {stockModal.name}
-                </p>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                  Total Stock:{" "}
-                  {Math.max(
-                    0,
-                    stockModal.availableQuantity ??
-                      (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
-                  )}
-                </span>
-              </div>
-
-              {/* Two interactive sections: G and S */}
-              {(() => {
-                const totalAvail = Math.max(
-                  0,
-                  stockModal.availableQuantity ??
-                    (stockModal.godownStock ?? 0) + (stockModal.shopStock ?? 0),
-                );
-                return (
-                  <div className="mb-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-center">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-blue-600">
-                        G — Godown
-                      </div>
-                      <div className="mt-2 flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={draftGodown <= 0}
-                          onClick={() => updateGodownSplit(draftGodown - 1)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-blue-300 bg-white text-base font-bold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          min={0}
-                          max={totalAvail}
-                          step="any"
-                          value={draftGodown}
-                          onChange={(e) =>
-                            updateGodownSplit(Number(e.target.value) || 0)
-                          }
-                          className="h-8 w-16 rounded border border-blue-300 bg-white px-1.5 text-center text-base font-bold text-blue-700 focus:border-blue-500 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={draftGodown >= totalAvail}
-                          onClick={() => updateGodownSplit(draftGodown + 1)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-blue-300 bg-white text-base font-bold text-blue-700 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-center">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-600">
-                        S — Shop
-                      </div>
-                      <div className="mt-2 flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={draftShop <= 0}
-                          onClick={() => updateShopSplit(draftShop - 1)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-emerald-300 bg-white text-base font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          min={0}
-                          max={totalAvail}
-                          step="any"
-                          value={draftShop}
-                          onChange={(e) =>
-                            updateShopSplit(Number(e.target.value) || 0)
-                          }
-                          className="h-8 w-16 rounded border border-emerald-300 bg-white px-1.5 text-center text-base font-bold text-emerald-700 focus:border-emerald-500 focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          disabled={draftShop >= totalAvail}
-                          onClick={() => updateShopSplit(draftShop + 1)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded border border-emerald-300 bg-white text-base font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {transferError ? (
-                <p className="text-[11px] font-medium text-red-600">
-                  {transferError}
-                </p>
-              ) : transferring ? (
-                <p className="text-right text-[11px] font-medium text-slate-500">
-                  Saving...
-                </p>
-              ) : transferSaved ? (
-                <p className="text-right text-[11px] font-medium text-emerald-600">
-                  Saved
-                </p>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      )}
+      <ManageStockModal
+        item={stockModal}
+        onClose={() => setStockModal(null)}
+        onUpdated={(itemId, shopStock, godownStock) => {
+          setRows((prev) =>
+            prev.map((r) =>
+              r._id === itemId ? { ...r, shopStock, godownStock } : r,
+            ),
+          );
+        }}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
