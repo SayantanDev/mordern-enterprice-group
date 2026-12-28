@@ -1,6 +1,7 @@
 // Invoice numbering, line/total maths, and keeping due amounts & party balances consistent.
 import * as M from '@/models';
 import { round2, bad } from '@/utils/http';
+import { isCashName, mobileKey, mobileRegex, sameMobile } from '@/utils/mobile';
 
 // ---------- numbering ----------
 // Same as the portal: Company Details holds a prefix (e.g. "ME26/") and the NEXT sequence number (e.g. 4727).
@@ -174,4 +175,61 @@ export async function resolveCustomer(body: Record<string, unknown>, userId?: nu
   });
   await c.save();
   return c;
+}
+
+// Finds the ledger a CASH invoice should move to: the customer already holding this mobile number
+// (whatever format it was saved in), or a new customer when the number is not in the database.
+export async function resolveCashConversion(
+  input: { name: string; mobile: string; address?: string; customerId?: number },
+  userId?: number
+) {
+  const name = input.name.trim();
+  const mobile = input.mobile.trim();
+  if (!mobile) throw bad('Mobile number is required to move a CASH invoice to a customer ledger');
+
+  const key = mobileKey(mobile);
+  const matches = await M.Customer.find({
+    mobile: key ? { $in: [mobile, mobileRegex(key)] } : mobile,
+    isDeleted: { $ne: true },
+  }).sort({ _id: 1 });
+  // Some numbers belong to several customers: the one picked in the form wins, then same name, then a named one.
+  const found =
+    matches.find((c) => c._id === input.customerId && sameMobile(c.mobile, mobile)) ||
+    matches.find((c) => c.name.trim().toUpperCase() === name.toUpperCase() && !isCashName(c.name)) ||
+    matches.find((c) => !isCashName(c.name)) ||
+    matches[0];
+
+  if (found && !isCashName(found.name)) return { customer: found, name: found.name };
+  if (!name || isCashName(name)) throw bad('Enter the customer name in place of CASH');
+  // Ledger exists but is itself called CASH: nameCashLedger renames it once the invoice is saved.
+  if (found) return { customer: found, name };
+  if (!key) throw bad('Enter a valid 10-digit mobile number');
+
+  const customer = await new M.Customer({
+    name,
+    mobile: key,
+    address: input.address,
+    type: 'CASH',
+    addedBy: userId,
+  }).save();
+  return { customer, name };
+}
+
+// Gives a mobile-specific ledger still called "CASH" its real name, on the customer and all its records.
+// The shared walk-in CASH account has no mobile, so it is never renamed.
+export async function nameCashLedger(customerId: number, name: string) {
+  const cash = /^\s*cash\s*$/i;
+  const res = await M.Customer.updateOne(
+    { _id: customerId, name: cash, mobile: { $nin: [null, ''] } },
+    { $set: { name } }
+  );
+  if (!res.modifiedCount) return;
+  const filter = { customer: customerId, customerName: cash };
+  const change = { $set: { customerName: name } };
+  await Promise.all([
+    M.SalesInvoice.updateMany(filter, change),
+    M.SalesPayment.updateMany(filter, change),
+    M.SalesReturn.updateMany(filter, change),
+    M.SalesQuotation.updateMany(filter, change),
+  ]);
 }

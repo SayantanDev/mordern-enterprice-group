@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import SearchableSelect from "@/components/SearchableSelect";
+import { isCashName, mobileKey, sameMobile } from "@/utils/mobile";
 import { useAuth } from "@/components/AuthContext";
 import {
   formatRealtimeNotice,
@@ -12,6 +13,13 @@ import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
 import PremiumTimePicker from "@/components/PremiumTimePicker";
 import ManageStockModal from "@/components/ManageStockModal";
+
+interface CustomerOption {
+  _id: number;
+  name: string;
+  mobile?: string;
+  address?: string;
+}
 
 interface CatalogItem {
   _id: number;
@@ -97,6 +105,7 @@ export default function UpdateSalesInvoiceModal({
   onToast,
 }: UpdateSalesInvoiceModalProps) {
   const { user } = useAuth();
+  const isAdmin = String(user?.role || "").toUpperCase() === "ADMIN";
   const isGodownEmployee =
     String(user?.employeeType || "").toUpperCase() === "GODOWN";
   const [stockModalItem, setStockModalItem] = useState<CatalogItem | null>(null);
@@ -114,7 +123,15 @@ export default function UpdateSalesInvoiceModal({
   const [reloadToken, setReloadToken] = useState(0);
 
   const [customerLabel, setCustomerLabel] = useState("");
+  const [isCashCustomer, setIsCashCustomer] = useState(false);
   const [mobileNo, setMobileNo] = useState("");
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [ledgerCustomer, setLedgerCustomer] = useState<CustomerOption | null>(null);
+  // What was in the form before an existing customer's details were filled in
+  const typedDetails = useRef({ name: "", address: "" });
+  const [loadedCustomer, setLoadedCustomer] = useState({ name: "", mobile: "" });
+  const [mobileDropdownOpen, setMobileDropdownOpen] = useState(false);
+  const mobileWrapperRef = useRef<HTMLDivElement>(null);
   const [gstNo, setGstNo] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [deliveryTime, setDeliveryTime] = useState("");
@@ -154,12 +171,15 @@ export default function UpdateSalesInvoiceModal({
       setExternalUpdateAlert(null);
       try {
         const headers = getClientAuthHeaders();
-        const [invRes, itemsRes] = await Promise.all([
+        const [invRes, itemsRes, custRes] = await Promise.all([
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
           fetch(
             "/api/items?limit=all&withStock=1&fields=name,type,salesPrice,wholesalePrice,openingStock,shopStock",
             { headers },
           ),
+          isAdmin
+            ? fetch("/api/customers?limit=all&fields=name,mobile,address", { headers })
+            : Promise.resolve(null),
         ]);
 
         const invJson = await invRes.json();
@@ -168,16 +188,28 @@ export default function UpdateSalesInvoiceModal({
         }
 
         const itemsJson = itemsRes.ok ? await itemsRes.json() : { data: [] };
+        const custJson = custRes && custRes.ok ? await custRes.json() : { data: [] };
         if (!active) return;
 
         setCatalogItems(Array.isArray(itemsJson.data) ? itemsJson.data : []);
+        setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
 
         const custName =
           invJson.customerName || invJson.customer?.name || "CASH";
         const custMob =
           invJson.customerMobile || invJson.customer?.mobile || "";
-        setCustomerLabel(custMob ? `${custName} (${custMob})` : custName);
+        const cashFlag = isCashName(custName);
+        setIsCashCustomer(cashFlag);
+        setCustomerLabel(
+          isAdmin && cashFlag
+            ? custName
+            : custMob
+              ? `${custName} (${custMob})`
+              : custName,
+        );
         setMobileNo(custMob);
+        setLedgerCustomer(null);
+        setLoadedCustomer({ name: custName, mobile: custMob });
         setGstNo(invJson.gstNo || "");
         setDeliveryDate(invJson.deliveryDate || "");
         setDeliveryTime(invJson.deliveryTime || "");
@@ -249,7 +281,7 @@ export default function UpdateSalesInvoiceModal({
     return () => {
       active = false;
     };
-  }, [invoiceId, reloadToken]);
+  }, [invoiceId, reloadToken, isAdmin]);
 
   useLiveRefresh("sales_invoices", () => {}, {
     paused: true,
@@ -260,6 +292,20 @@ export default function UpdateSalesInvoiceModal({
       setExternalUpdateAlert(formatRealtimeNotice(ev));
     },
   });
+
+  useEffect(() => {
+    if (!mobileDropdownOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (
+        mobileWrapperRef.current &&
+        !mobileWrapperRef.current.contains(e.target as Node)
+      ) {
+        setMobileDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [mobileDropdownOpen]);
 
   if (!invoiceId) return null;
 
@@ -331,9 +377,65 @@ export default function UpdateSalesInvoiceModal({
     return isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
   });
 
+  const canEditCashCustomer = isAdmin && isCashCustomer;
+  const mobileQuery = mobileNo.replace(/\D/g, "");
+  const mobileSuggestions =
+    canEditCashCustomer && mobileQuery.length >= 1
+      ? customers
+          .filter((c) => (c.mobile || "").replace(/\D/g, "").includes(mobileQuery))
+          .slice(0, 12)
+      : [];
+
+  const customerChanged =
+    canEditCashCustomer &&
+    (customerLabel.trim() !== loadedCustomer.name.trim() ||
+      mobileNo.trim() !== loadedCustomer.mobile.trim());
+
+  function linkLedger(c: CustomerOption) {
+    if (!ledgerCustomer) typedDetails.current = { name: customerLabel, address };
+    setLedgerCustomer(c);
+    // A ledger that is itself called CASH still needs the real name typed in
+    if (!isCashName(c.name)) setCustomerLabel(c.name || "");
+    if (c.address) setAddress(c.address);
+  }
+
+  function handleMobileChange(val: string) {
+    setMobileNo(val);
+    setMobileDropdownOpen(true);
+    const matches = mobileKey(val)
+      ? customers.filter((c) => sameMobile(c.mobile, val))
+      : [];
+    const match = matches.find((c) => !isCashName(c.name)) || matches[0];
+    if (match) {
+      linkLedger(match);
+    } else if (ledgerCustomer) {
+      // Number no longer belongs to that customer: drop their details
+      setLedgerCustomer(null);
+      setCustomerLabel(typedDetails.current.name);
+      setAddress(typedDetails.current.address);
+    }
+  }
+
+  function handleSelectMobileCustomer(c: CustomerOption) {
+    setMobileNo(c.mobile || "");
+    linkLedger(c);
+    setMobileDropdownOpen(false);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!invoiceId || hasOutOfStock) return;
+
+    if (customerChanged) {
+      if (!customerLabel.trim() || isCashName(customerLabel)) {
+        setError("Enter the customer name in place of CASH.");
+        return;
+      }
+      if (!ledgerCustomer && !mobileKey(mobileNo)) {
+        setError("Enter a valid 10-digit mobile number for this customer.");
+        return;
+      }
+    }
 
     if (lines.some((l) => (l.itemName || l.item) && Number(l.quantity) <= 0)) {
       setError("Please enter Qty greater than 0 (Godown or Shop) for all items.");
@@ -345,6 +447,13 @@ export default function UpdateSalesInvoiceModal({
     try {
       const payload = {
         ...(loadedUpdatedAt ? { _expectedUpdatedAt: loadedUpdatedAt } : {}),
+        ...(customerChanged
+          ? {
+              ...(ledgerCustomer ? { customer: ledgerCustomer._id } : {}),
+              customerName: customerLabel.trim(),
+              customerMobile: mobileNo.trim(),
+            }
+          : {}),
         gstNo,
         deliveryDate,
         deliveryTime,
@@ -492,9 +601,18 @@ export default function UpdateSalesInvoiceModal({
                     </label>
                     <input
                       type="text"
-                      readOnly
+                      readOnly={
+                        !canEditCashCustomer ||
+                        Boolean(ledgerCustomer && !isCashName(ledgerCustomer.name))
+                      }
                       value={customerLabel}
-                      className="col-span-8 h-9 rounded border border-slate-200 bg-slate-200/70 px-3 text-[12px] text-slate-800 focus:outline-none"
+                      onChange={(e) => setCustomerLabel(e.target.value)}
+                      placeholder="CUSTOMER NAME"
+                      className={`col-span-8 h-9 rounded border border-slate-200 px-3 text-[12px] text-slate-800 focus:outline-none ${
+                        canEditCashCustomer
+                          ? "bg-white focus:border-[#2563eb]"
+                          : "bg-slate-200/70"
+                      }`}
                     />
                   </div>
 
@@ -502,12 +620,63 @@ export default function UpdateSalesInvoiceModal({
                     <label className="col-span-4 text-[12px] font-medium text-slate-700">
                       Mobile No
                     </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={mobileNo}
-                      className="col-span-8 h-9 rounded border border-slate-200 bg-slate-200/70 px-3 text-[12px] text-slate-800 focus:outline-none"
-                    />
+                    <div ref={mobileWrapperRef} className="relative col-span-8">
+                      <input
+                        type="text"
+                        readOnly={!canEditCashCustomer}
+                        value={mobileNo}
+                        onFocus={() => {
+                          if (canEditCashCustomer) setMobileDropdownOpen(true);
+                        }}
+                        onChange={(e) => handleMobileChange(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setMobileDropdownOpen(false);
+                        }}
+                        placeholder="CUSTOMER CONTACT"
+                        autoComplete="off"
+                        className={`h-9 w-full rounded border border-slate-200 px-3 text-[12px] text-slate-800 focus:outline-none ${
+                          canEditCashCustomer
+                            ? "bg-white focus:border-[#2563eb]"
+                            : "bg-slate-200/70"
+                        }`}
+                      />
+                      {mobileDropdownOpen && mobileSuggestions.length > 0 && (
+                        <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-52 overflow-y-auto rounded border border-slate-200 bg-white shadow-lg">
+                          {mobileSuggestions.map((c) => (
+                            <button
+                              key={c._id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handleSelectMobileCustomer(c);
+                              }}
+                              className="flex w-full flex-col border-b border-slate-100 px-3 py-1.5 text-left transition-colors last:border-b-0 hover:bg-blue-50"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[12px] font-bold text-slate-900">
+                                  {c.mobile}
+                                </span>
+                                <span className="truncate text-[11px] font-semibold uppercase text-[#2563eb]">
+                                  {c.name}
+                                </span>
+                              </div>
+                              {c.address && (
+                                <span className="truncate text-[10px] text-slate-500">
+                                  {c.address}
+                                </span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    {customerChanged && (ledgerCustomer || mobileKey(mobileNo)) && (
+                      <p className="col-span-8 col-start-5 text-[11px] font-medium text-[#2563eb]">
+                        {ledgerCustomer
+                          ? `Existing customer: this invoice and its payments will move to the ledger of ${ledgerCustomer.name} (#${ledgerCustomer._id}).`
+                          : "New number: a new Customer Ledger will be created."}
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-12 items-center gap-3">
