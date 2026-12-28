@@ -408,6 +408,13 @@ export default function Navbar({
                     {user?.employeeType ? ` · ${user.employeeType} EMPLOYEE` : ""}
                   </p>
                 </div>
+                <Link
+                  href="/section/support/tickets"
+                  onClick={() => setProfileOpen(false)}
+                  className="block w-full rounded-lg px-3 py-2 text-left text-[12.5px] font-semibold text-slate-700 transition-colors hover:bg-slate-100/80"
+                >
+                  Support Tickets
+                </Link>
                 <button
                   type="button"
                   onClick={() => {

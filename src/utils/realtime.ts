@@ -12,7 +12,8 @@ export interface RealtimeEvent {
   at: string;
 }
 
-const IGNORED_COLLECTIONS = new Set(['counters', 'synclogs', 'sync_logs']);
+// support_tickets are private to whoever raised them, so they are not broadcast
+const IGNORED_COLLECTIONS = new Set(['counters', 'synclogs', 'sync_logs', 'support_tickets']);
 
 interface RealtimeState {
   emitter: EventEmitter;
