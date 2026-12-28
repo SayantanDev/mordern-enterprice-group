@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
-import { bad, conflict, notFound, round2 } from '@/utils/http';
+import { bad, conflict, HttpError, notFound, round2 } from '@/utils/http';
+import { isCashName } from '@/utils/mobile';
 import { publishRealtime } from '@/utils/realtime';
 import * as B from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
@@ -95,8 +96,33 @@ const baseInvoices = crud(M.SalesInvoice, {
   },
   prepare: async (body, ctx, existing) => {
     if (existing?.isCancel) throw bad('Cancelled invoices cannot be edited');
-    if (!existing || body.customer || body.customerName) {
-      const cust = await B.resolveCustomer({ ...(existing ? existing.toObject() : {}), ...body }, ctx.user?._id);
+    if (existing) {
+      // An invoice's customer only changes by converting a CASH invoice, and only by an Admin.
+      const picked = Number(body.customer) || undefined;
+      const prevName = String(existing.customerName || '').trim();
+      const prevMobile = String(existing.customerMobile || '').trim();
+      const nextName = String(body.customerName ?? prevName).trim();
+      const nextMobile = String(body.customerMobile ?? prevMobile).trim();
+      for (const k of ['customer', 'customerName', 'customerMobile', 'customerType']) delete body[k];
+
+      if (nextName.toUpperCase() !== prevName.toUpperCase() || nextMobile !== prevMobile) {
+        if (ctx.user?.role !== 'ADMIN') throw new HttpError(403, 'Only Admin can change cash customer details');
+        if (!isCashName(prevName)) throw bad('Only CASH customer invoices can be moved to another customer');
+        const address = String(body.address ?? existing.address ?? '').trim();
+        const { customer, name } = await B.resolveCashConversion(
+          { name: nextName, mobile: nextMobile, address, customerId: picked },
+          ctx.user._id
+        );
+        Object.assign(body, {
+          customer: customer._id,
+          customerName: name,
+          customerMobile: customer.mobile,
+          customerType: customer.type,
+          address: address || customer.address,
+        });
+      }
+    } else {
+      const cust = await B.resolveCustomer(body, ctx.user?._id);
       Object.assign(body, {
         customer: cust._id,
         customerName: body.customerName || cust.name,
@@ -126,12 +152,37 @@ const baseInvoices = crud(M.SalesInvoice, {
     delete body.dueAmount;
     return body;
   },
-  afterSave: async (doc, _ctx, before) => {
-    await sync(doc);
-    if (before && before.customer !== doc.customer) {
+  afterSave: async (doc, ctx, before) => {
+    const converted =
+      before && (Number(before.customer) !== Number(doc.customer) || before.customerName !== doc.customerName);
+    if (converted) {
+      // Everything belonging to this invoice follows it to the new ledger.
+      const owner = { customer: doc.customer, customerName: doc.customerName };
+      await Promise.all([
+        M.SalesPayment.updateMany({ invoice: doc._id }, { $set: owner }),
+        M.SalesReturn.updateMany({ invoice: doc._id }, { $set: owner }),
+        doc.quotation
+          ? M.SalesQuotation.updateOne(
+              { _id: doc.quotation, customerName: /^\s*cash\s*$/i },
+              { $set: { ...owner, customerMobile: doc.customerMobile, customerType: doc.customerType } }
+            )
+          : null,
+      ]);
+      await B.nameCashLedger(Number(doc.customer), String(doc.customerName));
       await B.recalcCustomerBalance(before.customer as number | undefined);
     }
+    await sync(doc);
     await syncShopStock(before, doc as never);
+    if (converted) {
+      for (const collection of ['customers', 'sales_payments', 'sales_returns', 'sales_quotations']) {
+        publishRealtime({
+          collection,
+          action: 'update',
+          actorId: ctx.user?._id,
+          actorName: ctx.user?.fullName || ctx.user?.username,
+        });
+      }
+    }
   },
 });
 
