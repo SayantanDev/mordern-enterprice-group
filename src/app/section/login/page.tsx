@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
 import {
   clearClientSession,
-  getClientAuthHeaders,
   getClientToken,
   setClientSession,
+  warmUpServer,
 } from "@/utils/clientAuth";
 import { getDefaultLandingPath, type AuthUser } from "@/utils/permissions";
 
@@ -25,10 +25,13 @@ export default function LoginPage() {
     const token = getClientToken();
     if (!token) {
       clearClientSession();
+      warmUpServer();
       return;
     }
 
-    fetch("/api/auth/me", { headers: getClientAuthHeaders() })
+    // Cookie only, no Authorization header: the proxy checks the cookie, so
+    // redirecting on the stored token alone could bounce back here forever.
+    fetch("/api/auth/me", { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error("Session invalid");
         return (await res.json()) as AuthUser;

@@ -133,6 +133,14 @@ export default function PortalShell({
   const rule = getPathPermissionRule(pathname);
   const fallbackHref = getDefaultLandingPath(user);
 
+  // The proxy sends every signed-in user to the dashboard; move those without
+  // dashboard access on to the first section they can open.
+  const redirectFromDashboard =
+    showAccessDenied && isDashboard && fallbackHref !== pathname;
+  useEffect(() => {
+    if (redirectFromDashboard) router.replace(fallbackHref);
+  }, [redirectFromDashboard, fallbackHref, router]);
+
   return (
     <AuthContext.Provider value={{ user, loading, refreshUser, logout }}>
       <RealtimeProvider>
@@ -152,7 +160,7 @@ export default function PortalShell({
           <ModuleSidebar open={sidebarOpen} onToggle={toggleSidebar} />
 
           <main className="min-w-0 flex-1 overflow-x-auto">
-            {showAccessDenied && user ? (
+            {redirectFromDashboard ? null : showAccessDenied && user ? (
               <div className="mx-auto my-12 max-w-lg rounded-lg border border-red-200 bg-red-50/70 p-6 text-center shadow-xs">
                 <p className="text-xs font-bold uppercase tracking-wider text-red-600">
                   403 — Access Denied

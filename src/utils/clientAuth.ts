@@ -62,6 +62,17 @@ export async function logoutClient(): Promise<void> {
   }
 }
 
+let warmUpStarted = false;
+
+// Wakes the server and its database connection before the user needs them.
+export function warmUpServer(): void {
+  if (typeof window === 'undefined' || warmUpStarted) return;
+  warmUpStarted = true;
+  fetch('/api/health', { cache: 'no-store' }).catch(() => {
+    warmUpStarted = false;
+  });
+}
+
 export function getClientAuthHeaders(): HeadersInit {
   const token = getClientToken();
   if (token) {
