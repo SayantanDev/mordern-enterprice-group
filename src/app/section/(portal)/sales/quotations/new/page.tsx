@@ -73,9 +73,9 @@ function calcLine(line: QuotationLine, recalcArea: boolean, itemType?: string): 
   const width = Number(line.width) || 0;
   const isService = String(itemType || "").toUpperCase() === "SERVICE";
   const area =
-    recalcArea && (isService ? height > 0 || width > 0 : height > 0 && width > 0)
+    recalcArea && height > 0 && width > 0
       ? isService
-        ? round2(((height + width) * 2) / 12)
+        ? round2((height * width) / 12)
         : round2((height * width) / 144)
       : Number(line.area) || 0;
   const fromGodown = Number(line.fromGodown) || 0;
@@ -744,15 +744,15 @@ function AddOrEditSalesQuotationContent() {
 
         {/* Items Table */}
         <div className="overflow-x-auto border border-slate-200">
-          <table className="w-full min-w-[1060px] border-collapse text-left">
+          <table className="w-full min-w-[1124px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-white text-[10px] font-bold uppercase tracking-wide text-slate-800">
                 <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">ITEM NAME <span className="text-red-500">*</span></th>
                 <th className="w-36 border-r border-slate-200 px-2.5 py-2.5 text-center">CUTTING SIZE /IMEI NO</th>
                 <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">DESCRIPTION</th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">HEIGHT</th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">WIDTH</th>
-                <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">AREA</th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">HEIGHT</th>
+                <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">WIDTH</th>
+                <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">AREA</th>
                 <th className="w-28 border-r border-slate-200 px-2 py-2.5 text-center">QTY</th>
                 <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UOM</th>
                 <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">UNIT PRICE</th>
@@ -819,7 +819,7 @@ function AddOrEditSalesQuotationContent() {
                     <td className="border-r border-slate-200 p-1.5">
                       <NumberInput blankZero={false} value={line.area}
                         onValueChange={(val) => updateLine(idx, { area: val }, false)}
-                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none" />
+                        className="h-8 w-full px-1.5 text-[12px] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />
                     </td>
                     {/* QTY */}
                     <td className="border-r border-slate-200 p-1.5">

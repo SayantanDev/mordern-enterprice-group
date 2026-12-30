@@ -78,9 +78,9 @@ function calcLine(
   const width = Number(line.width) || 0;
   const isService = String(itemType || "").toUpperCase() === "SERVICE";
   const area =
-    recalcArea && (isService ? height > 0 || width > 0 : height > 0 && width > 0)
+    recalcArea && height > 0 && width > 0
       ? isService
-        ? round2(((height + width) * 2) / 12)
+        ? round2((height * width) / 12)
         : round2((height * width) / 144)
       : Number(line.area) || 0;
   const quantity = Number(line.quantity) || 0;
@@ -689,7 +689,7 @@ export default function UpdateSalesQuotationModal({
 
               {/* Line Items Table */}
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full min-w-[1060px] border-collapse text-left">
+                <table className="w-full min-w-[1124px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wide text-slate-800">
                       <th className="w-52 border-r border-slate-200 px-2.5 py-2.5 text-center">
@@ -701,13 +701,13 @@ export default function UpdateSalesQuotationModal({
                       <th className="w-32 border-r border-slate-200 px-2.5 py-2.5 text-center">
                         DESCRIPTION
                       </th>
-                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                      <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
                         HEIGHT
                       </th>
-                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                      <th className="w-20 border-r border-slate-200 px-2 py-2.5 text-center">
                         WIDTH
                       </th>
-                      <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
+                      <th className="w-24 border-r border-slate-200 px-2 py-2.5 text-center">
                         AREA
                       </th>
                       <th className="w-16 border-r border-slate-200 px-2 py-2.5 text-center">
@@ -813,7 +813,7 @@ export default function UpdateSalesQuotationModal({
                                 false
                               )
                             }
-                            className="h-8 w-full px-1.5 text-[12px] tabular-nums focus:outline-none"
+                            className="h-8 w-full px-1.5 text-[12px] tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
                         </td>
                         <td className="border-r border-slate-200 p-1.5">

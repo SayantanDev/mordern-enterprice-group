@@ -34,10 +34,10 @@ export function computeSalesLines(lines: Record<string, unknown>[] = []) {
     const width = Number(l.width) || 0;
     const isService = String(l.itemType || '').toUpperCase() === 'SERVICE';
     let area = Number(l.area) || 0;
-    if (!area && (isService ? height || width : height && width)) {
+    if (!area && height && width) {
       area = isService
-        ? round2(((height + width) * 2) / 12)
-        : round2((height * width) / 144); // inches -> sq.ft (Product) or r.ft (Service)
+        ? round2((height * width) / 12)
+        : round2((height * width) / 144); // Service: (height * width) / 12, others: inches -> sq.ft
     }
     const unitPrice = Number(l.unitPrice) || 0;
         const fromShop = Math.max(0, Number(l.fromShop) || 0);
