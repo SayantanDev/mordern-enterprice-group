@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { SalesInvoiceRow } from "@/data/salesDemo";
 type SalesInvoiceTableRow = SalesInvoiceRow & {
-  hasMixedStatuses?: boolean;
   lineStatuses?: string[];
   isCreditCustomer?: boolean;
   cuttingSizes?: string[];
@@ -59,6 +58,31 @@ const LINE_STATUS_OPTIONS = [
   { value: "DS", label: "DELIVERY FROM SHOP" },
   { value: "DI", label: "DELIVERY FROM INDUSTRIAL" },
 ];
+
+const DELIVERED_STATUSES = ["D", "DS", "DI"];
+
+const STATUS_WHITE =
+  "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50";
+const STATUS_BLACK = "border border-black bg-black text-white hover:bg-neutral-800";
+
+const STATUS_BUTTON_CLASSES: Record<string, string> = {
+  RD: "border border-orange-500 bg-orange-500 text-white hover:bg-orange-600",
+  F: "border border-sky-400 bg-sky-400 text-white hover:bg-sky-500",
+  N: "border border-red-600 bg-red-600 text-white hover:bg-red-700",
+};
+
+// One status on every line gives that status's colour. The three delivered
+// statuses count as one, so any mix of them is black. Other mixes are white.
+function getStatusButtonClass(
+  lineStatuses: string[] = [],
+  isDelivered = false,
+): string {
+  if (lineStatuses.length === 0) return isDelivered ? STATUS_BLACK : STATUS_WHITE;
+  if (lineStatuses.every((s) => DELIVERED_STATUSES.includes(s))) return STATUS_BLACK;
+  const [first] = lineStatuses;
+  if (lineStatuses.some((s) => s !== first)) return STATUS_WHITE;
+  return STATUS_BUTTON_CLASSES[first] || STATUS_WHITE;
+}
 
 interface StatusModalLine {
   lineId: string;
@@ -143,10 +167,6 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
   const lineStatuses = Array.isArray(doc.items)
     ? doc.items.map((it) => String(it.status || "P").toUpperCase())
     : [];
-  const uniqueStatuses = new Set(lineStatuses);
-  const isOnlyDeliveredAndPending =
-    uniqueStatuses.size === 2 && uniqueStatuses.has("D") && uniqueStatuses.has("P");
-  const hasMixedStatuses = uniqueStatuses.size > 1 && !isOnlyDeliveredAndPending;
   const statusDelivered =
     lineStatuses.length > 0
       ? lineStatuses.every((s) => s === "D")
@@ -169,7 +189,6 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
     due,
     invoiceStatus,
     statusDelivered,
-    hasMixedStatuses,
     lineStatuses,
     cuttingSizes: Array.isArray(doc.items)
       ? doc.items.map((it) => it.cuttingSize || "").filter(Boolean)
@@ -509,7 +528,6 @@ export default function SalesInvoicesPage() {
       const updatedStatuses = statusModal.lines.map((l) =>
         String(l.status || "P").toUpperCase(),
       );
-      const hasMixedStatuses = new Set(updatedStatuses).size > 1;
 
       setInvoices((prev) =>
         prev.map((inv) =>
@@ -517,7 +535,6 @@ export default function SalesInvoicesPage() {
             ? {
                 ...inv,
                 statusDelivered: latestDelivered,
-                hasMixedStatuses,
                 lineStatuses: updatedStatuses,
               }
             : inv,
@@ -1040,11 +1057,7 @@ export default function SalesInvoicesPage() {
                         type="button"
                         onClick={() => openChangeStatusModal(inv)}
                         className={`w-24 rounded-sm py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide transition-colors ${
-                          inv.hasMixedStatuses
-                            ? "bg-[#2563eb] text-white hover:bg-blue-700"
-                            : inv.statusDelivered
-                              ? "bg-[#374151] text-white hover:bg-slate-800"
-                              : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+                          getStatusButtonClass(inv.lineStatuses, inv.statusDelivered)
                         }`}
                       >
                         CLICK HERE
