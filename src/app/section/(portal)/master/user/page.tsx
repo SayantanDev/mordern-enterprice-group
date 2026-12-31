@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
 import { useLiveRefresh } from "@/components/RealtimeProvider";
-import { ACCESS_AREAS } from "@/utils/permissions";
+import { ACCESS_AREAS, accessLabel } from "@/utils/permissions";
 
 const ROLES = ["ADMIN", "MANAGER", "SALES", "TELECALLER", "STAFF"];
 const EMPLOYEE_TYPES = [
@@ -418,7 +418,7 @@ export default function UserMasterPage() {
                           onChange={() => toggleAccess(item)}
                           className="h-3.5 w-3.5 accent-[#5b4ce6]"
                         />
-                        <span>{item}</span>
+                        <span>{accessLabel(item)}</span>
                       </label>
                     ))}
                   </div>
@@ -529,7 +529,7 @@ export default function UserMasterPage() {
                         {u.permissionType === "ALL"
                           ? "ALL"
                           : Array.isArray(u.access) && u.access.length > 0
-                            ? u.access.join(", ")
+                            ? u.access.map(accessLabel).join(", ")
                             : ""}
                       </td>
                       <td className="px-3 py-3 text-center">

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Navbar from "./Navbar";
 import ModuleSidebar from "./ModuleSidebar";
@@ -16,6 +15,7 @@ import {
   setClientSession,
 } from "@/utils/clientAuth";
 import {
+  accessLabel,
   canAccessPath,
   getDefaultLandingPath,
   getPathPermissionRule,
@@ -133,13 +133,13 @@ export default function PortalShell({
   const rule = getPathPermissionRule(pathname);
   const fallbackHref = getDefaultLandingPath(user);
 
-  // The proxy sends every signed-in user to the dashboard; move those without
-  // dashboard access on to the first section they can open.
-  const redirectFromDashboard =
-    showAccessDenied && isDashboard && fallbackHref !== pathname;
+  // Users go straight to the first section they can open instead of an access
+  // denied page. Only a user with no sections at all still sees the message.
+  const hasAllowedSection = canAccessPath(user, fallbackHref);
+  const redirectToAllowed = showAccessDenied && hasAllowedSection;
   useEffect(() => {
-    if (redirectFromDashboard) router.replace(fallbackHref);
-  }, [redirectFromDashboard, fallbackHref, router]);
+    if (redirectToAllowed) router.replace(fallbackHref);
+  }, [redirectToAllowed, fallbackHref, router]);
 
   return (
     <AuthContext.Provider value={{ user, loading, refreshUser, logout }}>
@@ -160,7 +160,7 @@ export default function PortalShell({
           <ModuleSidebar open={sidebarOpen} onToggle={toggleSidebar} />
 
           <main className="min-w-0 flex-1 overflow-x-auto">
-            {redirectFromDashboard ? null : showAccessDenied && user ? (
+            {redirectToAllowed ? null : showAccessDenied && user ? (
               <div className="mx-auto my-12 max-w-lg rounded-lg border border-red-200 bg-red-50/70 p-6 text-center shadow-xs">
                 <p className="text-xs font-bold uppercase tracking-wider text-red-600">
                   403 — Access Denied
@@ -178,16 +178,11 @@ export default function PortalShell({
                   {rule.adminOnly
                     ? " This section requires the ADMIN role."
                     : rule.areas?.length
-                      ? ` Required access: ${rule.areas.join(" or ")}.`
-                      : ""}
+                      ? ` Required access: ${rule.areas.map(accessLabel).join(" or ")}.`
+                      : ""}{" "}
+                  Ask an admin to give you access.
                 </p>
                 <div className="mt-5 flex items-center justify-center gap-3">
-                  <Link
-                    href={fallbackHref}
-                    className="btn-add"
-                  >
-                    Go to Allowed Section
-                  </Link>
                   <button
                     type="button"
                     onClick={logout}

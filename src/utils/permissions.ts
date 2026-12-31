@@ -20,6 +20,11 @@ export const ACCESS_AREAS = [
 
 export type AccessArea = (typeof ACCESS_AREAS)[number];
 
+// Shown to users under the same name as the menu; the saved value stays the same.
+export function accessLabel(area: string): string {
+  return area === 'PURCHASE PAYMENT' ? 'PAYMENT OUT' : area;
+}
+
 export interface AuthUser {
   _id: number;
   id?: number;
@@ -114,17 +119,22 @@ export function canAccessPath(user: AuthUser | null | undefined, pathname: strin
   return true;
 }
 
+// Every access area needs a page here, or users with only that area have nowhere to land.
 const LANDING_CANDIDATES = [
   '/section/dashboard',
   '/section/sales/invoices',
+  '/section/sales/payments',
   '/section/sales/quotations',
   '/section/sales/customers',
   '/section/sales/returns',
+  '/section/sales/credit-notes',
+  '/section/sales/money-receipt',
+  '/section/sales/referred-by',
   '/section/purchase/list-invoices',
   '/section/purchase/payments',
   '/section/purchase/returns',
   '/section/purchase/supplier-list',
-  '/section/expenses/list-expenses',
+  '/section/expenses/list-expense',
   '/section/items/list-items',
   '/section/reports/profit-loss',
   '/section/master/staff-cutter',
