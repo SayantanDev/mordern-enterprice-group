@@ -1,5 +1,6 @@
 // Invoice numbering, line/total maths, and keeping due amounts & party balances consistent.
 import * as M from '@/models';
+import { mongoose } from '@/config/db';
 import { round2, bad } from '@/utils/http';
 import { isCashName, mobileKey, mobileRegex, sameMobile } from '@/utils/mobile';
 
@@ -177,15 +178,15 @@ export async function resolveCustomer(body: Record<string, unknown>, userId?: nu
   return c;
 }
 
-// Finds the ledger a CASH invoice should move to: the customer already holding this mobile number
+// Finds the ledger an invoice should move to: the customer already holding this mobile number
 // (whatever format it was saved in), or a new customer when the number is not in the database.
-export async function resolveCashConversion(
-  input: { name: string; mobile: string; address?: string; customerId?: number },
+export async function resolveLedgerTarget(
+  input: { name: string; mobile: string; address?: string; customerId?: number; type?: 'CASH' | 'CREDIT' },
   userId?: number
 ) {
   const name = input.name.trim();
   const mobile = input.mobile.trim();
-  if (!mobile) throw bad('Mobile number is required to move a CASH invoice to a customer ledger');
+  if (!mobile) throw bad('Mobile number is required to move an invoice to another customer ledger');
 
   const key = mobileKey(mobile);
   const matches = await M.Customer.find({
@@ -209,7 +210,7 @@ export async function resolveCashConversion(
     name,
     mobile: key,
     address: input.address,
-    type: 'CASH',
+    type: input.type || 'CASH',
     addedBy: userId,
   }).save();
   return { customer, name };
@@ -232,4 +233,104 @@ export async function nameCashLedger(customerId: number, name: string) {
     M.SalesReturn.updateMany(filter, change),
     M.SalesQuotation.updateMany(filter, change),
   ]);
+}
+
+interface LedgerOwner {
+  _id?: number;
+  name: string;
+  mobile?: string;
+}
+
+const ownerLabel = (o: LedgerOwner) =>
+  `${o.name}${o.mobile ? ` (${o.mobile})` : ''}${o._id ? ` #${o._id}` : ''}`;
+
+// Adds a line to ledgerRemarks and keeps the earlier ones. $literal stops names being read as field paths.
+const addRemark = (text: string) => ({
+  ledgerRemarks: {
+    $concat: [
+      { $cond: [{ $eq: [{ $ifNull: ['$ledgerRemarks', ''] }, ''] }, '', { $concat: ['$ledgerRemarks', ' | '] }] },
+      { $literal: text },
+    ],
+  },
+});
+
+/**
+ * Moves an invoice that has just been given a new customer out of its old ledger.
+ * wholeLedger: every invoice, payment, return and quotation of the old customer follows, leaving it at 0.
+ * Otherwise (the shared CASH ledger holds many people) only this invoice's own records follow.
+ * All-or-nothing, and each moved record plus both customers get a remark saying what went where.
+ */
+export async function moveLedger(input: {
+  invoice: { _id: number; invoiceNo?: string; quotation?: number };
+  from: LedgerOwner;
+  to: M.ICustomer;
+  wholeLedger: boolean;
+  note?: string;
+  by?: string;
+}): Promise<string> {
+  const { invoice, from, to, wholeLedger } = input;
+  const opts = { updatePipeline: true } as const;
+  const lit = (v: unknown) => ({ $literal: v ?? null });
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata' }).format(new Date()).replace(/\//g, '-');
+  let remark = '';
+
+  await mongoose.connection.transaction(async (session) => {
+    // The edited invoice already carries the new customer, so it is matched by id.
+    const mine = wholeLedger
+      ? { $or: [{ _id: invoice._id }, { customer: from._id }] }
+      : { _id: invoice._id };
+    const linked = wholeLedger
+      ? { $or: [{ invoice: invoice._id }, { customer: from._id }] }
+      : { invoice: invoice._id };
+
+    const live = await M.SalesInvoice.find(
+      { ...mine, isDeleted: { $ne: true }, isCancel: { $ne: true } },
+      { dueAmount: 1 }
+    ).session(session).lean();
+    const due = round2(live.reduce((s, i) => s + (i.dueAmount || 0), 0));
+
+    remark =
+      `${day}: ${wholeLedger ? `FULL LEDGER (${live.length} INVOICES, DUE ${due})` : `INVOICE ${invoice.invoiceNo} (DUE ${due})`}` +
+      ` MOVED FROM ${ownerLabel(from)} TO ${ownerLabel(to)}` +
+      (wholeLedger ? ` VIA INVOICE ${invoice.invoiceNo}` : '') +
+      `${input.by ? ` BY ${input.by}` : ''}${input.note ? ` - ${input.note}` : ''}`;
+
+    const owner = { customer: lit(to._id), customerName: lit(to.name) };
+    const contact = { customerMobile: lit(to.mobile), customerType: lit(to.type) };
+    await M.SalesInvoice.updateMany(mine, [{ $set: { ...owner, ...contact, ...addRemark(remark) } }], { ...opts, session });
+    await M.SalesPayment.updateMany(linked, [{ $set: { ...owner, ...addRemark(remark) } }], { ...opts, session });
+    await M.SalesReturn.updateMany(linked, [{ $set: { ...owner, ...addRemark(remark) } }], { ...opts, session });
+    if (wholeLedger) {
+      await M.SalesQuotation.updateMany({ customer: from._id }, [{ $set: { ...owner, ...contact } }], { ...opts, session });
+    } else if (invoice.quotation) {
+      await M.SalesQuotation.updateOne(
+        { _id: invoice.quotation, customerName: /^\s*cash\s*$/i },
+        [{ $set: { ...owner, ...contact } }],
+        { ...opts, session }
+      );
+    }
+    const both = [from._id, to._id].filter((id): id is number => Boolean(id));
+    await M.Customer.updateMany({ _id: { $in: both } }, [{ $set: addRemark(remark) }], { ...opts, session });
+  });
+  return remark;
+}
+
+// Corrects a customer's own name / number format, on the customer and all its records.
+export async function renameLedger(from: LedgerOwner, name: string, mobile: string, by?: string) {
+  const filter = { customer: from._id };
+  const owner = { customerName: name };
+  const contact = { ...owner, customerMobile: mobile };
+  const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata' }).format(new Date()).replace(/\//g, '-');
+  const remark = `${day}: DETAILS CHANGED FROM ${ownerLabel(from)} TO ${ownerLabel({ ...from, name, mobile })}${by ? ` BY ${by}` : ''}`;
+  await mongoose.connection.transaction(async (session) => {
+    await M.Customer.updateOne(
+      { _id: from._id },
+      [{ $set: { name: { $literal: name }, mobile: { $literal: mobile }, ...addRemark(remark) } }],
+      { updatePipeline: true, session }
+    );
+    await M.SalesInvoice.updateMany(filter, { $set: contact }, { session });
+    await M.SalesQuotation.updateMany(filter, { $set: contact }, { session });
+    await M.SalesPayment.updateMany(filter, { $set: owner }, { session });
+    await M.SalesReturn.updateMany(filter, { $set: owner }, { session });
+  });
 }

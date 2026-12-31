@@ -199,9 +199,7 @@ export default function MoneyReceiptPrintModal({
                   {company.address && (
                     <div className="text-[10px] uppercase">{company.address}</div>
                   )}
-                  {company.state && (
-                    <div className="text-[10px] uppercase">State : {company.state}</div>
-                  )}
+                  
                   {company.phone && (
                     <div className="text-[10px]">Phone No : {company.phone}</div>
                   )}
@@ -212,6 +210,10 @@ export default function MoneyReceiptPrintModal({
                     <div className="text-[10px] font-semibold uppercase">
                       GSTIN : {company.gstin}
                     </div>
+                  )}
+
+                  {company.state && (
+                    <div className="text-[10px] uppercase">State : {company.state}</div>
                   )}
                 </div>
               </div>

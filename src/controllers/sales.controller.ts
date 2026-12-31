@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import * as M from '@/models';
 import { crud } from '@/utils/crud';
 import { bad, conflict, HttpError, notFound, round2 } from '@/utils/http';
-import { isCashName } from '@/utils/mobile';
+import { isCashName, sameMobile } from '@/utils/mobile';
+import { canEditInvoiceCustomer, INVOICE_CUSTOMER_EDITOR } from '@/utils/permissions';
 import { publishRealtime } from '@/utils/realtime';
 import * as B from '@/services/billing';
 import type { ApiContext } from '@/utils/route';
@@ -95,9 +96,12 @@ const baseInvoices = crud(M.SalesInvoice, {
     return clauses.length ? { $and: clauses } : {};
   },
   prepare: async (body, ctx, existing) => {
+    delete body.ledgerRemarks; // written only by B.moveLedger
+    delete body.ledgerNote; // read from the request in afterSave
     if (existing?.isCancel) throw bad('Cancelled invoices cannot be edited');
     if (existing) {
-      // An invoice's customer only changes by converting a CASH invoice, and only by an Admin.
+      // Only one named Admin may change the customer. A new mobile number moves the ledger (see afterSave);
+      // the same number with another name corrects that customer's details.
       const picked = Number(body.customer) || undefined;
       const prevName = String(existing.customerName || '').trim();
       const prevMobile = String(existing.customerMobile || '').trim();
@@ -105,21 +109,36 @@ const baseInvoices = crud(M.SalesInvoice, {
       const nextMobile = String(body.customerMobile ?? prevMobile).trim();
       for (const k of ['customer', 'customerName', 'customerMobile', 'customerType']) delete body[k];
 
-      if (nextName.toUpperCase() !== prevName.toUpperCase() || nextMobile !== prevMobile) {
-        if (ctx.user?.role !== 'ADMIN') throw new HttpError(403, 'Only Admin can change cash customer details');
-        if (!isCashName(prevName)) throw bad('Only CASH customer invoices can be moved to another customer');
-        const address = String(body.address ?? existing.address ?? '').trim();
-        const { customer, name } = await B.resolveCashConversion(
-          { name: nextName, mobile: nextMobile, address, customerId: picked },
-          ctx.user._id
-        );
-        Object.assign(body, {
-          customer: customer._id,
-          customerName: name,
-          customerMobile: customer.mobile,
-          customerType: customer.type,
-          address: address || customer.address,
-        });
+      if (nextName !== prevName || nextMobile !== prevMobile) {
+        if (!canEditInvoiceCustomer(ctx.user)) {
+          throw new HttpError(403, `Only Admin ${INVOICE_CUSTOMER_EDITOR} can change the customer name or phone number`);
+        }
+        const current = await M.Customer.findById(existing.customer).lean();
+        const sameNumber =
+          nextMobile === prevMobile || sameMobile(prevMobile, nextMobile) || sameMobile(current?.mobile, nextMobile);
+        if (
+          current &&
+          !isCashName(current.name) &&
+          !isCashName(prevName) &&
+          sameNumber &&
+          (!picked || picked === current._id)
+        ) {
+          if (!nextName || isCashName(nextName)) throw bad('Enter the customer name');
+          Object.assign(body, { customerName: nextName, customerMobile: nextMobile });
+        } else {
+          const address = String(body.address ?? existing.address ?? '').trim();
+          const { customer, name } = await B.resolveLedgerTarget(
+            { name: nextName, mobile: nextMobile, address, customerId: picked, type: current?.type },
+            ctx.user?._id
+          );
+          Object.assign(body, {
+            customer: customer._id,
+            customerName: name,
+            customerMobile: customer.mobile,
+            customerType: customer.type,
+            address: address || customer.address,
+          });
+        }
       }
     } else {
       const cust = await B.resolveCustomer(body, ctx.user?._id);
@@ -153,26 +172,56 @@ const baseInvoices = crud(M.SalesInvoice, {
     return body;
   },
   afterSave: async (doc, ctx, before) => {
-    const converted =
-      before && (Number(before.customer) !== Number(doc.customer) || before.customerName !== doc.customerName);
+    await syncShopStock(before, doc as never);
+    const moved = before && Number(before.customer) !== Number(doc.customer);
+    const converted = before && (moved || before.customerName !== doc.customerName || before.customerMobile !== doc.customerMobile);
     if (converted) {
-      // Everything belonging to this invoice follows it to the new ledger.
-      const owner = { customer: doc.customer, customerName: doc.customerName };
-      await Promise.all([
-        M.SalesPayment.updateMany({ invoice: doc._id }, { $set: owner }),
-        M.SalesReturn.updateMany({ invoice: doc._id }, { $set: owner }),
-        doc.quotation
-          ? M.SalesQuotation.updateOne(
-              { _id: doc.quotation, customerName: /^\s*cash\s*$/i },
-              { $set: { ...owner, customerMobile: doc.customerMobile, customerType: doc.customerType } }
-            )
-          : null,
-      ]);
-      await B.nameCashLedger(Number(doc.customer), String(doc.customerName));
-      await B.recalcCustomerBalance(before.customer as number | undefined);
+      const by = ctx.user?.fullName || ctx.user?.username;
+      try {
+        const [old, target] = await Promise.all([
+          M.Customer.findById(before.customer).lean(),
+          M.Customer.findById(doc.customer).lean(),
+        ]);
+        const from = {
+          _id: old?._id,
+          name: old?.name || String(before.customerName || ''),
+          mobile: old ? old.mobile : (before.customerMobile as string | undefined),
+        };
+        if (moved && target) {
+          await B.recalcSalesInvoiceDue(doc._id);
+          await B.moveLedger({
+            invoice: doc,
+            from,
+            to: { ...target, name: String(doc.customerName) },
+            // The shared CASH ledger belongs to many walk-in customers, so it is never moved as a whole.
+            wholeLedger: Boolean(old && !isCashName(old.name) && !isCashName(before.customerName)),
+            note: String(ctx.body?.ledgerNote ?? '').trim().slice(0, 200),
+            by,
+          });
+        } else if (old && !isCashName(old.name)) {
+          // An invoice can hold an older number than the customer: only a number typed now replaces it.
+          const typedMobile = before.customerMobile !== doc.customerMobile;
+          await B.renameLedger(
+            from,
+            String(doc.customerName),
+            String((typedMobile ? doc.customerMobile : old.mobile) || ''),
+            by
+          );
+        }
+        await B.nameCashLedger(Number(doc.customer), String(doc.customerName));
+      } catch (err) {
+        // Nothing else moved, so the invoice must not stay on the new ledger alone.
+        const { customer, customerName, customerMobile, customerType, address } = before as Partial<M.ISalesInvoice>;
+        await M.SalesInvoice.updateOne(
+          { _id: doc._id },
+          { $set: { customer, customerName, customerMobile, customerType, address } }
+        );
+        await sync(await M.SalesInvoice.findById(doc._id));
+        throw err;
+      }
+      if (moved) await B.recalcCustomerBalance(before.customer as number | undefined);
     }
     await sync(doc);
-    await syncShopStock(before, doc as never);
     if (converted) {
       for (const collection of ['customers', 'sales_payments', 'sales_returns', 'sales_quotations']) {
         publishRealtime({
@@ -361,6 +410,7 @@ const basePayments = crud(M.SalesPayment, {
   prepare: async (body, ctx, existing) => {
     const reserved = Number(body._reservedDue) || 0;
     delete body._reservedDue;
+    delete body.ledgerRemarks; // written only by B.moveLedger
 
     const isManual = Boolean(body.isManual ?? existing?.isManual);
     const amount = Number(body.amount ?? existing?.amount);

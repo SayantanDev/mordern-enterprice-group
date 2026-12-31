@@ -607,7 +607,7 @@ export default function SalesInvoicesPage() {
       case "total":
         return String(inv.total).toLowerCase().includes(q);
       case "due":
-        return String(inv.due).toLowerCase().includes(q);
+        return `${inv.due} ${Math.round(inv.due)}`.includes(q);
       case "generatedBy":
         return ( 
           inv.staffPrimary.toLowerCase().includes(q) ||
@@ -1039,7 +1039,7 @@ export default function SalesInvoicesPage() {
                     </td>
 
                     <td className="border-r border-slate-200 px-3 py-3.5 font-medium text-blue-600">
-                      {inv.due}
+                      {Math.round(inv.due)}
                     </td>
 
                     <td className="border-r border-slate-200 px-3 py-3.5">

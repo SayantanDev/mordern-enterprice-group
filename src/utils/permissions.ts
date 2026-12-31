@@ -43,6 +43,18 @@ export function isAdminUser(user?: AuthUser | null): boolean {
   return Boolean(user && String(user.role).toUpperCase() === 'ADMIN');
 }
 
+// The one admin login allowed to change the customer on a saved sales invoice.
+export const INVOICE_CUSTOMER_EDITOR = 'SAMRAT';
+
+export function canEditInvoiceCustomer(
+  user?: { role?: string; username?: string } | null
+): boolean {
+  return (
+    String(user?.role || '').toUpperCase() === 'ADMIN' &&
+    String(user?.username || '').trim().toUpperCase() === INVOICE_CUSTOMER_EDITOR
+  );
+}
+
 export function canAccessArea(user?: AuthUser | null, ...areas: string[]): boolean {
   if (!user) return false;
   if (isAdminUser(user)) return true;

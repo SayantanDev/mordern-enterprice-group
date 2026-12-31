@@ -143,4 +143,31 @@ thead th {
   #invoice-print-area * {
     visibility: visible !important;
   }
+
+  /* The popup around the bill must not print: its padding and scrollbars cut the bill off */
+  body *:has(.fit-one-page) {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
+  }
+
+  /* Prints the bill as it looks on screen, scaled to one page. SalesInvoiceBillModal sets the
+     variables before printing; the defaults fit a normal bill on A5. */
+  #invoice-print-area.fit-one-page {
+    width: var(--bill-width, 720px) !important;
+    max-width: none !important;
+    zoom: var(--bill-zoom, 0.7);
+  }
 }

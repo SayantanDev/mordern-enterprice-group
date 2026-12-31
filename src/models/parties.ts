@@ -12,6 +12,7 @@ export interface ICustomer extends BaseFields {
   creditLimit: number;
   creditNote: number;
   balance: number;
+  ledgerRemarks?: string;
 }
 
 const customerSchema = new Schema<ICustomer>({
@@ -23,6 +24,7 @@ const customerSchema = new Schema<ICustomer>({
   creditLimit: { type: Number, default: 0 },
   creditNote: { type: Number, default: 0 },
   balance: { type: Number, default: 0 }, // outstanding = invoices payable - payments (kept in sync by services/billing)
+  ledgerRemarks: String, // history of ledgers moved to or from this customer
 });
 base(customerSchema);
 export const Customer: Model<ICustomer> =

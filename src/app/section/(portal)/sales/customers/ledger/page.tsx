@@ -21,6 +21,7 @@ interface LedgerRow {
   ref?: string;
   refId: number;
   mode?: string;
+  remarks?: string;
 }
 
 interface LedgerResponse {
@@ -28,6 +29,7 @@ interface LedgerResponse {
     _id: number;
     name: string;
     mobile?: string;
+    ledgerRemarks?: string;
   };
   openingBalance: number;
   closingBalance: number;
@@ -279,6 +281,15 @@ function CustomerLedgerContent() {
           )}
         </div>
 
+        {ledger?.customer?.ledgerRemarks && (
+          <div className="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950">
+            <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide">Remarks</p>
+            {ledger.customer.ledgerRemarks.split(" | ").map((r, i) => (
+              <p key={i}>{r}</p>
+            ))}
+          </div>
+        )}
+
         <div className="overflow-x-auto border border-slate-200">
           <table className="w-full min-w-[720px] border-collapse text-left">
             <thead>
@@ -288,19 +299,20 @@ function CustomerLedgerContent() {
                 <th className="border-r border-slate-200 px-3 py-3">CREDIT</th>
                 <th className="border-r border-slate-200 px-3 py-3">CLOSING BALANCE</th>
                 <th className="border-r border-slate-200 px-3 py-3">REF TYPE</th>
-                <th className="px-3 py-3">TRANSACTION REF</th>
+                <th className="border-r border-slate-200 px-3 py-3">TRANSACTION REF</th>
+                <th className="px-3 py-3">REMARKS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-[12px] text-slate-700">
               {loadingLedger ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
                     Loading customer ledger...
                   </td>
                 </tr>
               ) : !ledger ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
                     Select a customer and click Search to view ledger.
                   </td>
                 </tr>
@@ -323,7 +335,12 @@ function CustomerLedgerContent() {
                       <td className="border-r border-slate-200 px-3 py-2.5">
                         {row.refType || "-"}
                       </td>
-                      <td className="px-3 py-2.5">{row.ref || "-"}</td>
+                      <td className="border-r border-slate-200 px-3 py-2.5">{row.ref || "-"}</td>
+                      <td className="max-w-[320px] px-3 py-2.5 text-[11px] text-slate-600">
+                        {row.remarks
+                          ? row.remarks.split(" | ").map((r, i) => <div key={i}>{r}</div>)
+                          : "-"}
+                      </td>
                     </tr>
                   ))}
 
@@ -333,12 +350,13 @@ function CustomerLedgerContent() {
                     <td className="border-r border-slate-200 px-3 py-2.5">{totalCredit}</td>
                     <td className="border-r border-slate-200 px-3 py-2.5" />
                     <td className="border-r border-slate-200 px-3 py-2.5" />
+                    <td className="border-r border-slate-200 px-3 py-2.5" />
                     <td className="px-3 py-2.5" />
                   </tr>
 
                   <tr className="bg-white">
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="py-3.5 text-center text-[18px] font-medium tracking-wide text-slate-800"
                     >
                       BALANCE : {closingBalance}

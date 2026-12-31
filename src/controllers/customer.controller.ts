@@ -18,6 +18,7 @@ const baseCustomers = crud(M.Customer, {
       if (dup) throw bad(`Mobile ${body.mobile} already belongs to ${dup.name} (#${dup._id})`);
     }
     delete body.balance; // derived
+    delete body.ledgerRemarks; // written only when a ledger is moved
     return body;
   },
 });
@@ -48,7 +49,7 @@ async function ledger(ctx: ApiContext) {
     M.SalesInvoice.find({ customer: customer._id, isDeleted: { $ne: true }, isCancel: { $ne: true } }).lean(),
     M.SalesPayment.find({ customer: customer._id, isDeleted: { $ne: true } }).lean(),
   ]);
-  let rows: { date: Date; createdAt?: Date; debit: number; credit: number; refType: string; ref?: string; refId: number; mode?: string; closingBalance?: number }[] = [
+  let rows: { date: Date; createdAt?: Date; debit: number; credit: number; refType: string; ref?: string; refId: number; mode?: string; remarks?: string; closingBalance?: number }[] = [
     ...invoices.map((i) => ({
       date: withTime(i.invoiceDate, i.createdAt),
       createdAt: i.createdAt,
@@ -57,6 +58,7 @@ async function ledger(ctx: ApiContext) {
       refType: 'Sales Invoice',
       ref: i.invoiceNo,
       refId: i._id,
+      remarks: i.ledgerRemarks,
     })),
     ...payments.map((p) => ({
       date: withTime(p.paymentDate, p.createdAt),
@@ -67,6 +69,7 @@ async function ledger(ctx: ApiContext) {
       ref: p.invoiceNo,
       refId: p._id,
       mode: p.mode,
+      remarks: p.ledgerRemarks,
     })),
   ].sort(
     (a, b) =>

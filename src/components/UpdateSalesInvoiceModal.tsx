@@ -14,6 +14,8 @@ import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
 import PremiumTimePicker from "@/components/PremiumTimePicker";
 import ManageStockModal from "@/components/ManageStockModal";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { canEditInvoiceCustomer } from "@/utils/permissions";
 
 interface CustomerOption {
   _id: number;
@@ -106,7 +108,7 @@ export default function UpdateSalesInvoiceModal({
   onToast,
 }: UpdateSalesInvoiceModalProps) {
   const { user } = useAuth();
-  const isAdmin = String(user?.role || "").toUpperCase() === "ADMIN";
+  const canEditCustomer = canEditInvoiceCustomer(user);
   const isGodownEmployee =
     String(user?.employeeType || "").toUpperCase() === "GODOWN";
   const [stockModalItem, setStockModalItem] = useState<CatalogItem | null>(null);
@@ -124,7 +126,10 @@ export default function UpdateSalesInvoiceModal({
   const [reloadToken, setReloadToken] = useState(0);
 
   const [customerLabel, setCustomerLabel] = useState("");
-  const [isCashCustomer, setIsCashCustomer] = useState(false);
+  const [currentCustomer, setCurrentCustomer] = useState<CustomerOption | null>(null);
+  const [ledgerRemarks, setLedgerRemarks] = useState("");
+  const [ledgerNote, setLedgerNote] = useState("");
+  const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [mobileNo, setMobileNo] = useState("");
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [ledgerCustomer, setLedgerCustomer] = useState<CustomerOption | null>(null);
@@ -178,7 +183,7 @@ export default function UpdateSalesInvoiceModal({
             "/api/items?limit=all&withStock=1&fields=name,type,salesPrice,wholesalePrice,openingStock,shopStock",
             { headers },
           ),
-          isAdmin
+          canEditCustomer
             ? fetch("/api/customers?limit=all&fields=name,mobile,address", { headers })
             : Promise.resolve(null),
         ]);
@@ -199,10 +204,16 @@ export default function UpdateSalesInvoiceModal({
           invJson.customerName || invJson.customer?.name || "CASH";
         const custMob =
           invJson.customerMobile || invJson.customer?.mobile || "";
-        const cashFlag = isCashName(custName);
-        setIsCashCustomer(cashFlag);
+        setCurrentCustomer(
+          invJson.customer && typeof invJson.customer === "object"
+            ? (invJson.customer as CustomerOption)
+            : null,
+        );
+        setLedgerRemarks(String(invJson.ledgerRemarks || ""));
+        setLedgerNote("");
+        setConfirmMessage(null);
         setCustomerLabel(
-          isAdmin && cashFlag
+          canEditCustomer
             ? custName
             : custMob
               ? `${custName} (${custMob})`
@@ -282,7 +293,7 @@ export default function UpdateSalesInvoiceModal({
     return () => {
       active = false;
     };
-  }, [invoiceId, reloadToken, isAdmin]);
+  }, [invoiceId, reloadToken, canEditCustomer]);
 
   useLiveRefresh("sales_invoices", () => {}, {
     paused: true,
@@ -378,19 +389,33 @@ export default function UpdateSalesInvoiceModal({
     return isAccessories && line.quantity > 0 && line.quantity > activeBucketAvail;
   });
 
-  const canEditCashCustomer = isAdmin && isCashCustomer;
   const mobileQuery = mobileNo.replace(/\D/g, "");
   const mobileSuggestions =
-    canEditCashCustomer && mobileQuery.length >= 1
+    canEditCustomer && mobileQuery.length >= 1
       ? customers
           .filter((c) => (c.mobile || "").replace(/\D/g, "").includes(mobileQuery))
           .slice(0, 12)
       : [];
 
   const customerChanged =
-    canEditCashCustomer &&
+    canEditCustomer &&
     (customerLabel.trim() !== loadedCustomer.name.trim() ||
       mobileNo.trim() !== loadedCustomer.mobile.trim());
+
+  // The shared CASH ledger holds many walk-in customers, so only this invoice leaves it.
+  const fromCashLedger =
+    !currentCustomer ||
+    isCashName(currentCustomer.name) ||
+    isCashName(loadedCustomer.name);
+  const sameCustomer =
+    !fromCashLedger &&
+    (!ledgerCustomer || ledgerCustomer._id === currentCustomer?._id) &&
+    (mobileNo.trim() === loadedCustomer.mobile.trim() ||
+      sameMobile(loadedCustomer.mobile, mobileNo) ||
+      sameMobile(currentCustomer?.mobile, mobileNo));
+  const targetText = ledgerCustomer
+    ? `existing customer ${ledgerCustomer.name} (${ledgerCustomer.mobile || "-"}) #${ledgerCustomer._id}`
+    : `NEW customer ${customerLabel.trim()} (${mobileNo.trim()})`;
 
   function linkLedger(c: CustomerOption) {
     if (!ledgerCustomer) typedDetails.current = { name: customerLabel, address };
@@ -406,7 +431,12 @@ export default function UpdateSalesInvoiceModal({
     const matches = mobileKey(val)
       ? customers.filter((c) => sameMobile(c.mobile, val))
       : [];
-    const match = matches.find((c) => !isCashName(c.name)) || matches[0];
+    // The same number again means the same customer, whose name can still be corrected
+    const isCurrent =
+      !fromCashLedger && matches.some((c) => c._id === currentCustomer?._id);
+    const match = isCurrent
+      ? undefined
+      : matches.find((c) => !isCashName(c.name)) || matches[0];
     if (match) {
       linkLedger(match);
     } else if (ledgerCustomer) {
@@ -423,16 +453,45 @@ export default function UpdateSalesInvoiceModal({
     setMobileDropdownOpen(false);
   }
 
+  // Says exactly what will move, with the size of the ledger when it can be read
+  async function describeMove(): Promise<string> {
+    if (sameCustomer) {
+      return `Change this customer's details to ${customerLabel.trim()} (${mobileNo.trim() || "-"}) on the customer and all their records?`;
+    }
+    if (fromCashLedger) {
+      return `Move only this invoice and its payments from CASH to ${targetText}?`;
+    }
+    let size = "";
+    try {
+      const res = await fetch(`/api/customers/${currentCustomer?._id}/ledger`, {
+        headers: getClientAuthHeaders(),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          closingBalance?: number;
+          rows?: { refType: string }[];
+        };
+        const count = (json.rows || []).filter(
+          (r) => r.refType === "Sales Invoice",
+        ).length;
+        size = ` (${count} invoices, balance ${json.closingBalance ?? 0})`;
+      }
+    } catch {
+      // the size is only extra information
+    }
+    return `Move the FULL ledger of ${currentCustomer?.name}${size} to ${targetText}? The ledger of ${currentCustomer?.name} will become 0.`;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!invoiceId || hasOutOfStock) return;
 
     if (customerChanged) {
       if (!customerLabel.trim() || isCashName(customerLabel)) {
-        setError("Enter the customer name in place of CASH.");
+        setError("Enter the customer name.");
         return;
       }
-      if (!ledgerCustomer && !mobileKey(mobileNo)) {
+      if (!sameCustomer && !ledgerCustomer && !mobileKey(mobileNo)) {
         setError("Enter a valid 10-digit mobile number for this customer.");
         return;
       }
@@ -443,6 +502,18 @@ export default function UpdateSalesInvoiceModal({
       return;
     }
 
+    setError(null);
+    if (customerChanged) {
+      setSaving(true);
+      const message = await describeMove();
+      setSaving(false);
+      setConfirmMessage(message);
+      return;
+    }
+    await saveInvoice();
+  }
+
+  async function saveInvoice() {
     setSaving(true);
     setError(null);
     try {
@@ -453,6 +524,7 @@ export default function UpdateSalesInvoiceModal({
               ...(ledgerCustomer ? { customer: ledgerCustomer._id } : {}),
               customerName: customerLabel.trim(),
               customerMobile: mobileNo.trim(),
+              ledgerNote: ledgerNote.trim(),
             }
           : {}),
         gstNo,
@@ -518,6 +590,7 @@ export default function UpdateSalesInvoiceModal({
       );
     } finally {
       setSaving(false);
+      setConfirmMessage(null);
     }
   }
 
@@ -603,14 +676,14 @@ export default function UpdateSalesInvoiceModal({
                     <input
                       type="text"
                       readOnly={
-                        !canEditCashCustomer ||
+                        !canEditCustomer ||
                         Boolean(ledgerCustomer && !isCashName(ledgerCustomer.name))
                       }
                       value={customerLabel}
                       onChange={(e) => setCustomerLabel(e.target.value)}
                       placeholder="CUSTOMER NAME"
                       className={`col-span-8 h-9 rounded border border-slate-200 px-3 text-[12px] text-slate-800 focus:outline-none ${
-                        canEditCashCustomer
+                        canEditCustomer
                           ? "bg-white focus:border-[#2563eb]"
                           : "bg-slate-200/70"
                       }`}
@@ -624,10 +697,10 @@ export default function UpdateSalesInvoiceModal({
                     <div ref={mobileWrapperRef} className="relative col-span-8">
                       <input
                         type="text"
-                        readOnly={!canEditCashCustomer}
+                        readOnly={!canEditCustomer}
                         value={mobileNo}
                         onFocus={() => {
-                          if (canEditCashCustomer) setMobileDropdownOpen(true);
+                          if (canEditCustomer) setMobileDropdownOpen(true);
                         }}
                         onChange={(e) => handleMobileChange(e.target.value)}
                         onKeyDown={(e) => {
@@ -636,7 +709,7 @@ export default function UpdateSalesInvoiceModal({
                         placeholder="CUSTOMER CONTACT"
                         autoComplete="off"
                         className={`h-9 w-full rounded border border-slate-200 px-3 text-[12px] text-slate-800 focus:outline-none ${
-                          canEditCashCustomer
+                          canEditCustomer
                             ? "bg-white focus:border-[#2563eb]"
                             : "bg-slate-200/70"
                         }`}
@@ -671,14 +744,46 @@ export default function UpdateSalesInvoiceModal({
                         </div>
                       )}
                     </div>
-                    {customerChanged && (ledgerCustomer || mobileKey(mobileNo)) && (
-                      <p className="col-span-8 col-start-5 text-[11px] font-medium text-[#2563eb]">
-                        {ledgerCustomer
-                          ? `Existing customer: this invoice and its payments will move to the ledger of ${ledgerCustomer.name} (#${ledgerCustomer._id}).`
-                          : "New number: a new Customer Ledger will be created."}
-                      </p>
-                    )}
+                    {customerChanged &&
+                      (sameCustomer || ledgerCustomer || mobileKey(mobileNo)) && (
+                        <p className="col-span-8 col-start-5 text-[11px] font-medium text-[#2563eb]">
+                          {sameCustomer
+                            ? "Same customer: the name will be corrected on all their records."
+                            : `${fromCashLedger ? "This invoice and its payments" : `The full ledger of ${currentCustomer?.name}`} will move to ${targetText}.`}
+                        </p>
+                      )}
                   </div>
+
+                  {(ledgerRemarks || (customerChanged && !sameCustomer)) && (
+                    <div className="grid grid-cols-12 items-start gap-3">
+                      <label
+                        htmlFor="ledger-note"
+                        className="col-span-4 pt-2 text-[12px] font-medium text-slate-700"
+                      >
+                        Remarks
+                      </label>
+                      <div className="col-span-8 space-y-1.5">
+                        {customerChanged && !sameCustomer && (
+                          <input
+                            id="ledger-note"
+                            type="text"
+                            maxLength={200}
+                            value={ledgerNote}
+                            onChange={(e) => setLedgerNote(e.target.value)}
+                            placeholder="REASON FOR LEDGER CHANGE (OPTIONAL)"
+                            className="h-9 w-full rounded border border-slate-200 bg-white px-3 text-[12px] text-slate-800 placeholder:text-slate-400 focus:border-[#2563eb] focus:outline-none"
+                          />
+                        )}
+                        {ledgerRemarks && (
+                          <div className="space-y-1 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+                            {ledgerRemarks.split(" | ").map((r, i) => (
+                              <p key={i}>{r}</p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-12 items-center gap-3">
                     <label className="col-span-4 text-[12px] font-medium text-slate-700">
@@ -1112,6 +1217,18 @@ export default function UpdateSalesInvoiceModal({
             </>
           )}
         </form>
+      </div>
+
+      <div onClick={(e) => e.stopPropagation()}>
+        <ConfirmDialog
+          open={confirmMessage !== null}
+          title="Change Customer"
+          message={confirmMessage || ""}
+          confirmLabel={saving ? "Saving..." : "Yes, Change"}
+          loading={saving}
+          onConfirm={saveInvoice}
+          onCancel={() => setConfirmMessage(null)}
+        />
       </div>
 
       <ManageStockModal

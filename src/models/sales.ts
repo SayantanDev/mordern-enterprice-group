@@ -112,6 +112,7 @@ export interface ISalesInvoice extends BaseFields {
   quotation?: number;
   quotationAddedBy?: number;
   duplicateCreated?: boolean;
+  ledgerRemarks?: string;
 }
 
 const invoiceSchema = new Schema<ISalesInvoice>({
@@ -132,6 +133,7 @@ const invoiceSchema = new Schema<ISalesInvoice>({
   quotation: { type: Number, ref: 'SalesQuotation' },
   quotationAddedBy: { type: Number, ref: 'User' },
   duplicateCreated: { type: Boolean, default: false },
+  ledgerRemarks: String, // which customer's ledger this came from
 });
 base(invoiceSchema);
 invoiceSchema.index({ invoiceNo: 'text', customerName: 'text', customerMobile: 'text' });
@@ -149,7 +151,8 @@ if (
   existingInvoiceModel &&
   (!existingInvItemsSchema?.path('fromShop') ||
     !existingInvItemsSchema?.path('status')?.options?.enum?.includes('DS') ||
-    !existingInvoiceModel.schema.path('duplicateCreated'))
+    !existingInvoiceModel.schema.path('duplicateCreated') ||
+    !existingInvoiceModel.schema.path('ledgerRemarks'))
 ) {
   delete mongoose.models.SalesInvoice;
 }
@@ -177,6 +180,7 @@ export interface ISalesPayment extends BaseFields {
   isManual: boolean;
   receivedBy?: number;
   receivedByName?: string;
+  ledgerRemarks?: string;
 }
 
 const paymentSchema = new Schema<ISalesPayment>({
@@ -195,6 +199,7 @@ const paymentSchema = new Schema<ISalesPayment>({
   isManual: { type: Boolean, default: false },
   receivedBy: { type: Number, ref: 'User' },
   receivedByName: String,
+  ledgerRemarks: String,
 });
 base(paymentSchema);
 
@@ -223,6 +228,7 @@ export interface ISalesReturn extends BaseFields {
   items: ISalesReturnItem[];
   totalAmount: number;
   remarks?: string;
+  ledgerRemarks?: string;
 }
 
 const salesReturnSchema = new Schema<ISalesReturn>({
@@ -245,6 +251,7 @@ const salesReturnSchema = new Schema<ISalesReturn>({
   ],
   totalAmount: { type: Number, default: 0 },
   remarks: String,
+  ledgerRemarks: String,
 });
 base(salesReturnSchema);
 

@@ -2,7 +2,6 @@
 import { downloadBillPdf } from "@/utils/downloadBillPdf";
 
 import React, { useEffect, useRef, useState } from "react";
-import BrandLogo from "./BrandLogo";
 import ConfirmDialog from "./ConfirmDialog";
 import AssignStaffModal from "./AssignStaffModal";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
@@ -57,6 +56,42 @@ interface SalesInvoiceBillModalProps {
   onClose: () => void;
   onCancelled: () => void;
   onToast: (msg: string) => void;
+}
+
+// Every line shows its quantity, but only PRODUCT lines count towards the total product qty.
+function isProductLine(line: BillLine): boolean {
+  const type = typeof line.item === "object" && line.item ? line.item.type : undefined;
+  return String(type || "").toUpperCase() === "PRODUCT";
+}
+
+// Printable part of the A5 page set in globals.css (148 x 210mm less 6mm margins), in CSS px,
+// a little under the real 514 x 748 so rounding never starts a second page.
+const PAGE_WIDTH = 510;
+const PAGE_HEIGHT = 735;
+const BILL_WIDTH = 720;
+
+// Scales the bill down until all of it fits on one page, however many items it has.
+function fitBillToOnePage() {
+  const bill = document.getElementById("invoice-print-area");
+  if (!bill) return;
+  const { width, maxWidth } = bill.style;
+  bill.style.maxWidth = "none";
+  // Lines never print thinner than 1px, so every row grows by up to 1px once scaled down.
+  const lineGrowth = bill.querySelectorAll("tr").length + 15;
+  let zoom = PAGE_WIDTH / BILL_WIDTH;
+  let billWidth = BILL_WIDTH;
+  // A smaller scale leaves room for a wider bill, which wraps less, so measure again at that width.
+  for (let i = 0; i < 20; i++) {
+    billWidth = Math.floor(PAGE_WIDTH / zoom);
+    bill.style.width = `${billWidth}px`;
+    const printedHeight = bill.offsetHeight * zoom + lineGrowth;
+    if (printedHeight <= PAGE_HEIGHT) break;
+    zoom *= Math.min(0.97, Math.sqrt(PAGE_HEIGHT / printedHeight));
+  }
+  bill.style.width = width;
+  bill.style.maxWidth = maxWidth;
+  bill.style.setProperty("--bill-width", `${billWidth}px`);
+  bill.style.setProperty("--bill-zoom", String(zoom));
 }
 
 function numberToWords(num: number): string {
@@ -147,6 +182,13 @@ export default function SalesInvoiceBillModal({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [invoiceId, onClose]);
+
+  // Covers the print buttons and the browser's own Ctrl+P
+  useEffect(() => {
+    if (!invoiceId) return;
+    window.addEventListener("beforeprint", fitBillToOnePage);
+    return () => window.removeEventListener("beforeprint", fitBillToOnePage);
+  }, [invoiceId]);
 
   useEffect(() => {
     if (!autoDownload || !invoiceId || loading || !invoice) return;
@@ -270,6 +312,10 @@ export default function SalesInvoiceBillModal({
   const dueAmount = Number(invoice?.dueAmount ?? 0);
   const receivedAmount = Math.max(0, payableAmount - dueAmount);
   const lines = invoice?.items || [];
+  const totalProductQty =
+    Math.round(
+      lines.reduce((sum, l) => sum + (isProductLine(l) ? Number(l.quantity ?? 1) || 0 : 0), 0) * 100,
+    ) / 100;
 
   return (
     <div
@@ -400,13 +446,17 @@ export default function SalesInvoiceBillModal({
             </div>
           ) : invoice ? (
             /* Printable Bill Container */
-            <div id="invoice-print-area" className="mx-auto max-w-[720px] bg-white text-black print:max-w-none">
+            <div
+              id="invoice-print-area"
+              className="fit-one-page mx-auto max-w-[720px] bg-white text-black"
+              style={{ fontFamily: "Arial, Helvetica, sans-serif" }}
+            >
               {staffMode && (() => {
                 const partyType =
                   invoice.customerType ||
                   (typeof invoice.customer === "object" ? invoice.customer?.type : undefined);
                 return (
-                  <div className="mb-1.5 text-center text-sm font-bold uppercase tracking-wide">
+                  <div className="mb-2 text-center text-[22px] font-bold uppercase leading-tight">
                     {typeof invoice.staff === "object" && invoice.staff?.name
                       ? `CUTTER : ${invoice.staff.name}`
                       : "STAFF COPY"}
@@ -416,56 +466,44 @@ export default function SalesInvoiceBillModal({
               })()}
               <div className="border border-black">
                 {/* Company Header */}
-                <div className="flex items-center gap-3 border-b border-black px-3 py-2.5">
-                  <div className="shrink-0">
-                    <BrandLogo size="md" />
-                  </div>
-                  <div className="min-w-0 flex-1 text-center">
-                    <h3 className="text-base font-bold uppercase tracking-wide leading-tight">
+                <div className="flex items-center border-b border-black px-2 py-1">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand-logo.png"
+                    alt="Modern Enterprise"
+                    className="h-[84px] w-[84px] shrink-0 object-contain"
+                    style={{ background: "linear-gradient(#f8f0c0 50%, #c3a878 50%)" }}
+                  />
+                  <div className="min-w-0 flex-1 text-center text-[15px] leading-[1.3]">
+                    <h3 className="text-[28px] font-bold! uppercase leading-[1.1]">
                       {company.name}
                     </h3>
-                    {company.address && (
-                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
-                        {company.address}
-                      </p>
-                    )}
-                    {company.state && (
-                      <p className="mt-0.5 text-[9.5px] uppercase leading-tight">
-                        State : {company.state}
-                      </p>
-                    )}
-                    <p className="mt-0.5 text-[9.5px] leading-tight">
-                      {company.phone ? `Phone No : ${company.phone}` : ""}
-                      {company.phone && company.email ? " " : ""}
-                      {company.email ? `Email : ${company.email}` : ""}
-                    </p>
-                    {company.gstin && (
-                      <p className="mt-0.5 text-[9.5px] font-semibold uppercase leading-tight">
-                        GSTIN : {company.gstin}
+                    {company.address && <p className="uppercase">{company.address}</p>}
+                    {company.phone && <p>Phone No : {company.phone}</p>}
+                    {company.email && <p>Email : {company.email.toLowerCase()}</p>}
+                    {(company.gstin || company.state) && (
+                      <p className="text-[13px] uppercase">
+                        {company.gstin && <span className="font-bold">GSTIN : {company.gstin}</span>}
+                        {company.gstin && company.state ? " | " : ""}
+                        {company.state && <span>State : {company.state}</span>}
                       </p>
                     )}
                   </div>
+                  {/* Same width as the logo, so the text is centered on the page */}
+                  <div className="w-[84px] shrink-0" aria-hidden="true" />
                 </div>
 
                 {/* Buyer & Invoice Meta */}
-                <div className="grid grid-cols-12">
-                  <div className="col-span-6 border-r border-black px-3 py-2 text-[10.5px]">
+                <div className="grid min-h-[92px] grid-cols-2 text-[15px] leading-[1.3]">
+                  <div className="border-r border-black px-2 py-1">
                     <div className="font-bold">Buyer&apos;s Name and Address</div>
-                    <div className="mt-1.5 font-medium uppercase">
-                      {invoice.customerName || "CASH"}
-                    </div>
-                    {invoice.customerMobile && (
-                      <div className="mt-0.5">
-                        Phone No :- {invoice.customerMobile}
-                      </div>
-                    )}
-                    {invoice.address && (
-                      <div className="mt-0.5">{invoice.address}</div>
-                    )}
+                    <div className="uppercase">{invoice.customerName || "CASH"}</div>
+                    {invoice.customerMobile && <div>Phone No.: {invoice.customerMobile}</div>}
+                    {invoice.address && <div>{invoice.address}</div>}
                   </div>
 
-                  <div className="col-span-6">
-                    <div className="border-b border-black px-3 py-1.5 text-[10.5px] leading-snug">
+                  <div>
+                    <div className="border-b border-black px-2 py-1">
                       <div>
                         <span className="font-bold">Invoice No : </span>
                         <span>{invoice.invoiceNo}</span>
@@ -475,7 +513,6 @@ export default function SalesInvoiceBillModal({
                         <span>{formatBillDate(invoice.invoiceDate)}</span>
                       </div>
                     </div>
-                    <div className="h-6 px-3 py-1 text-[10px]" />
                   </div>
                 </div>
               </div>
@@ -484,12 +521,12 @@ export default function SalesInvoiceBillModal({
                 {/* Items Table */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-[11px]">
-                    <thead>
+                    <thead className="[&_th]:font-bold!">
                       <tr className="border-b border-black">
                         <th className="w-14 border-r border-black px-2 py-1.5 font-semibold">
                           Sl No
                         </th>
-                        <th className="border-r border-black px-2 py-1.5 font-semibold">
+                        <th className="border-r border-black px-2 py-1.5 text-center font-semibold">
                           Item Name
                         </th>
                         <th className="border-r border-black px-2 py-1.5 font-semibold">
@@ -523,15 +560,12 @@ export default function SalesInvoiceBillModal({
 
                     <tbody>
                       {lines.map((line, idx) => {
-                        const itemType =
-                          typeof line.item === "object" && line.item ? line.item.type : undefined;
-                        const isProduct = String(itemType || "").toUpperCase() === "PRODUCT";
                         return (
                           <tr key={line._id || idx} className="border-b border-black align-top">
                             <td className="border-r border-black px-2 py-2">
                               {idx + 1}
                             </td>
-                            <td className="border-r border-black px-2 py-2">
+                            <td className="border-r border-black px-2 py-2 text-center">
                               <div className="font-bold uppercase">
                                 {line.itemName || "-"}
                               </div>
@@ -560,7 +594,7 @@ export default function SalesInvoiceBillModal({
                               </td>
                             )}
                             <td className={`px-2 py-2 ${!staffMode ? "border-r border-black" : ""}`}>
-                              {isProduct ? (line.quantity ?? 1) : ""}
+                              {line.quantity ?? 1}
                             </td>
                             {!staffMode && (
                               <td className="px-2 py-2 text-right font-medium">
@@ -592,6 +626,20 @@ export default function SalesInvoiceBillModal({
                           {!staffMode && <td />}
                         </tr>
                       )}
+
+                      {/* Counts products only, not accessories or services */}
+                      <tr className="border-t border-black font-bold">
+                        <td
+                          colSpan={staffMode ? 3 : 6}
+                          className="border-r border-black px-2 py-1.5 text-right"
+                        >
+                          Total Product Qty :
+                        </td>
+                        <td className={`px-2 py-1.5 ${!staffMode ? "border-r border-black" : ""}`}>
+                          {totalProductQty}
+                        </td>
+                        {!staffMode && <td />}
+                      </tr>
                     </tbody>
                   </table>
                 </div>
