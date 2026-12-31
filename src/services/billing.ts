@@ -321,11 +321,13 @@ export async function renameLedger(from: LedgerOwner, name: string, mobile: stri
   const owner = { customerName: name };
   const contact = { ...owner, customerMobile: mobile };
   const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata' }).format(new Date()).replace(/\//g, '-');
-  const remark = `${day}: DETAILS CHANGED FROM ${ownerLabel(from)} TO ${ownerLabel({ ...from, name, mobile })}${by ? ` BY ${by}` : ''}`;
+  const [was, now] = [ownerLabel(from), ownerLabel({ ...from, name, mobile })];
+  // Only the invoice's own copy can differ, and then there is no customer change to record.
+  const remark = was === now ? null : `${day}: DETAILS CHANGED FROM ${was} TO ${now}${by ? ` BY ${by}` : ''}`;
   await mongoose.connection.transaction(async (session) => {
     await M.Customer.updateOne(
       { _id: from._id },
-      [{ $set: { name: { $literal: name }, mobile: { $literal: mobile }, ...addRemark(remark) } }],
+      [{ $set: { name: { $literal: name }, mobile: { $literal: mobile }, ...(remark ? addRemark(remark) : {}) } }],
       { updatePipeline: true, session }
     );
     await M.SalesInvoice.updateMany(filter, { $set: contact }, { session });

@@ -469,10 +469,10 @@ export default function UpdateSalesInvoiceModal({
       if (res.ok) {
         const json = (await res.json()) as {
           closingBalance?: number;
-          rows?: { refType: string }[];
+          rows?: { refType: string; movedOut?: boolean }[];
         };
         const count = (json.rows || []).filter(
-          (r) => r.refType === "Sales Invoice",
+          (r) => r.refType === "Sales Invoice" && !r.movedOut,
         ).length;
         size = ` (${count} invoices, balance ${json.closingBalance ?? 0})`;
       }
