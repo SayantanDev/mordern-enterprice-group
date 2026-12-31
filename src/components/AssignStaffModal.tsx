@@ -10,6 +10,8 @@ interface StaffOption {
 
 interface AssignStaffModalProps {
   invoiceId: string | null;
+  /** "edit" changes or removes the staff; "assign" is the step before printing. */
+  mode?: "assign" | "edit";
   onClose: () => void;
   onAssigned: (invoiceId: string) => void;
   onToast: (msg: string) => void;
@@ -17,17 +19,21 @@ interface AssignStaffModalProps {
 
 export default function AssignStaffModal({
   invoiceId,
+  mode = "assign",
   onClose,
   onAssigned,
   onToast,
 }: AssignStaffModalProps) {
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
-  const [selectedStaff, setSelectedStaff] = useState<StaffOption[]>([]);
+  // An invoice holds one staff member.
+  const [selectedStaff, setSelectedStaff] = useState<StaffOption | null>(null);
+  const [loadedInvoiceId, setLoadedInvoiceId] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const isEdit = mode === "edit";
 
   useEffect(() => {
     if (!invoiceId) return;
@@ -63,12 +69,19 @@ export default function AssignStaffModal({
       setLoading(true);
       setError(null);
       setDropdownOpen(false);
+      setSelectedStaff(null);
+      setLoadedInvoiceId(null);
       try {
         const headers = getClientAuthHeaders();
         const [staffRes, invRes] = await Promise.all([
           fetch("/api/staff?limit=all", { headers }),
           fetch(`/api/sales-invoices/${invoiceId}`, { headers }),
         ]);
+
+        // Without the current staff, saving an edit could wrongly clear it.
+        if (isEdit && (!staffRes.ok || !invRes.ok)) {
+          throw new Error("Failed to load staff details. Please try again.");
+        }
 
         const staffJson = staffRes.ok ? await staffRes.json() : { data: [] };
         const invJson = invRes.ok ? await invRes.json() : null;
@@ -90,12 +103,16 @@ export default function AssignStaffModal({
               ? Number(invJson.staff)
               : null;
 
-        if (currentStaffId) {
-          const match = allStaff.find((s) => s._id === currentStaffId);
-          setSelectedStaff(match ? [match] : []);
-        } else {
-          setSelectedStaff([]);
-        }
+        // Staff deleted from the master list still belongs to old invoices.
+        setSelectedStaff(
+          currentStaffId
+            ? allStaff.find((s) => s._id === currentStaffId) || {
+                _id: currentStaffId,
+                name: String(invJson.staff?.name || "STAFF").toUpperCase(),
+              }
+            : null,
+        );
+        setLoadedInvoiceId(invoiceId);
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : "Failed to load staff list");
@@ -109,16 +126,12 @@ export default function AssignStaffModal({
     return () => {
       active = false;
     };
-  }, [invoiceId]);
+  }, [invoiceId, isEdit]);
 
   if (!invoiceId) return null;
 
   function toggleStaff(option: StaffOption) {
-    setSelectedStaff((prev) => {
-      const exists = prev.some((s) => s._id === option._id);
-      if (exists) return prev.filter((s) => s._id !== option._id);
-      return [...prev, option];
-    });
+    setSelectedStaff((prev) => (prev?._id === option._id ? null : option));
     setDropdownOpen(false);
   }
 
@@ -129,7 +142,7 @@ export default function AssignStaffModal({
     setSubmitting(true);
     setError(null);
     try {
-      if (selectedStaff.length > 0) {
+      if (selectedStaff || isEdit) {
         const res = await fetch(`/api/sales-invoices/${invoiceId}`, {
           method: "PUT",
           headers: {
@@ -137,14 +150,14 @@ export default function AssignStaffModal({
             ...getClientAuthHeaders(),
           },
           body: JSON.stringify({
-            staff: selectedStaff[0]._id,
+            staff: selectedStaff?._id ?? null,
           }),
         });
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {
           throw new Error(json.error || "Failed to assign staff");
         }
-        onToast(`Assigned ${selectedStaff.map((s) => s.name).join(", ")}`);
+        onToast(selectedStaff ? `Assigned ${selectedStaff.name}` : "Staff removed");
       }
       onAssigned(invoiceId);
       onClose();
@@ -170,7 +183,7 @@ export default function AssignStaffModal({
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 pt-5 pb-3">
           <h2 id="assign-staff-title" className="text-lg font-bold text-slate-900">
-            Assign Staff
+            {isEdit ? "Edit Staff" : "Assign Staff"}
           </h2>
           <button
             type="button"
@@ -192,7 +205,7 @@ export default function AssignStaffModal({
             </div>
           )}
 
-          {/* Multi-select Tag Box */}
+          {/* Staff Picker */}
           <div ref={pickerRef} className="relative">
             <div
               onClick={() => !loading && setDropdownOpen((prev) => !prev)}
@@ -200,30 +213,23 @@ export default function AssignStaffModal({
             >
               {loading ? (
                 <span className="text-xs text-slate-400">Loading staff...</span>
-              ) : selectedStaff.length === 0 ? (
+              ) : !selectedStaff ? (
                 <span className="text-xs text-slate-400">Select staff...</span>
               ) : (
-                selectedStaff.map((s) => (
-                  <span
-                    key={s._id}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-amber-200"
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/50 bg-neutral-900 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedStaff(null);
+                    }}
+                    className="leading-none text-white/90 hover:text-white"
+                    aria-label={`Remove ${selectedStaff.name}`}
                   >
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedStaff((prev) =>
-                          prev.filter((item) => item._id !== s._id)
-                        );
-                      }}
-                      className="leading-none text-white/90 hover:text-white"
-                      aria-label={`Remove ${s.name}`}
-                    >
-                      ×
-                    </button>
-                    <span>{s.name}</span>
-                  </span>
-                ))
+                    ×
+                  </button>
+                  <span>{selectedStaff.name}</span>
+                </span>
               )}
             </div>
 
@@ -235,9 +241,7 @@ export default function AssignStaffModal({
                   </div>
                 ) : (
                   staffList.map((option) => {
-                    const isSelected = selectedStaff.some(
-                      (s) => s._id === option._id
-                    );
+                    const isSelected = selectedStaff?._id === option._id;
                     return (
                       <button
                         key={option._id}
@@ -262,7 +266,9 @@ export default function AssignStaffModal({
           <div className="mt-5 flex justify-center">
             <button
               type="submit"
-              disabled={submitting || loading}
+              disabled={
+                submitting || loading || (isEdit && loadedInvoiceId !== invoiceId)
+              }
               className="btn-add px-6"
             >
               {submitting ? "Submitting..." : "Submit"}

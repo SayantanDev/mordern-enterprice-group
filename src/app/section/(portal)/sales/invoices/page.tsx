@@ -213,7 +213,7 @@ export default function SalesInvoicesPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<
-    "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE"
+    "" | "PAID" | "UNPAID" | "PARTIAL PAID"
   >("");
   const [deliveryFilter, setDeliveryFilter] = useState<string>("");
   const [page, setPage] = useState(1);
@@ -236,6 +236,9 @@ export default function SalesInvoicesPage() {
   const [billInvoiceId, setBillInvoiceId] = useState<string | null>(null);
   const [billStaffMode, setBillStaffMode] = useState(false);
   const [billAutoDownload, setBillAutoDownload] = useState(false);
+  const [editStaffInvoiceId, setEditStaffInvoiceId] = useState<string | null>(
+    null,
+  );
   const [assignStaffInvoiceId, setAssignStaffInvoiceId] = useState<
     string | null
   >(null);
@@ -362,6 +365,7 @@ export default function SalesInvoicesPage() {
         editInvoiceId ||
         statusModal ||
         assignStaffInvoiceId ||
+        editStaffInvoiceId ||
         payModalTarget ||
         billInvoiceId,
       ),
@@ -580,14 +584,7 @@ export default function SalesInvoicesPage() {
 
   const displayedInvoices = invoices.filter((inv) => {
     // ── Payment status filter ──
-    if (paymentFilter) {
-      if (paymentFilter === "DUE") {
-        // DUE = anything not fully paid (unpaid OR partial)
-        if (inv.invoiceStatus === "PAID") return false;
-      } else if (inv.invoiceStatus !== paymentFilter) {
-        return false;
-      }
-    }
+    if (paymentFilter && inv.invoiceStatus !== paymentFilter) return false;
 
     // ── Line / Delivery status filter ──
     if (deliveryFilter) {
@@ -734,13 +731,12 @@ export default function SalesInvoicesPage() {
           value={paymentFilter}
           onChange={(e) =>
             setPaymentFilter(
-              e.target.value as "" | "PAID" | "UNPAID" | "PARTIAL PAID" | "DUE",
+              e.target.value as "" | "PAID" | "UNPAID" | "PARTIAL PAID",
             )
           }
           className="input-premium min-w-[160px] font-medium text-slate-700"
         >
           <option value="">ALL PAYMENTS</option>
-          <option value="DUE">PAYMENT DUE</option>
           <option value="UNPAID">UNPAID</option>
           <option value="PARTIAL PAID">PARTIAL PAID</option>
           <option value="PAID">PAID</option>
@@ -909,8 +905,14 @@ export default function SalesInvoicesPage() {
         </div>
       </div>
 
-      {/* Sales Invoice Table */}
-      <div className="overflow-x-auto border border-slate-200">
+      {/* Sales Invoice Table (extra room so the last rows' Print menu is not cut off) */}
+      <div
+        className={`overflow-x-auto border border-slate-200 ${
+          displayedInvoices.slice(-3).some((inv) => inv.id === openPrintId)
+            ? "pb-36"
+            : ""
+        }`}
+      >
         <table className="w-full min-w-[980px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200 bg-white text-[10.5px] font-bold uppercase tracking-wide text-slate-700">
@@ -1166,6 +1168,19 @@ export default function SalesInvoicesPage() {
                           >
                             PRINT STAFF
                           </button>
+                          {/* Green badge = staff already assigned */}
+                          {inv.invoiceBadgeColor === "green" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenPrintId(null);
+                                setEditStaffInvoiceId(inv.id);
+                              }}
+                              className="block w-full px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-slate-700 hover:bg-slate-50"
+                            >
+                              EDIT STAFF
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -1595,6 +1610,25 @@ export default function SalesInvoicesPage() {
           setBillStaffMode(true);
           setBillInvoiceId(invId);
         }}
+        onToast={showToast}
+      />
+
+      {/* Edit Staff Modal */}
+      <AssignStaffModal
+        mode="edit"
+        invoiceId={editStaffInvoiceId}
+        onClose={() => setEditStaffInvoiceId(null)}
+        onAssigned={() =>
+          fetchInvoices({
+            page,
+            limit,
+            search: searchQuery.trim() || undefined,
+            from: dateFrom || undefined,
+            to: dateTo || undefined,
+            paymentStatus: paymentFilter || undefined,
+            deliveryStatus: deliveryFilter || undefined,
+          })
+        }
         onToast={showToast}
       />
 
