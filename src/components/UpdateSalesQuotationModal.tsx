@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import { sortItemsBySide } from "@/utils/itemOrder";
 import SearchableSelect from "@/components/SearchableSelect";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
 import { useAuth } from "@/components/AuthContext";
@@ -202,7 +203,7 @@ export default function UpdateSalesQuotationModal({
 
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
         setReferrers(Array.isArray(refJson.data) ? refJson.data : []);
-        setCatalogItems(Array.isArray(itemsJson.data) ? itemsJson.data : []);
+        setCatalogItems(sortItemsBySide(Array.isArray(itemsJson.data) ? itemsJson.data : []));
 
         setQuotationNo(
           String(qJson.quotationNo || `QUOT-${qJson._id ?? quotationId}`)

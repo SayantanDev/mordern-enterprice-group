@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import { sortItemsBySide } from "@/utils/itemOrder";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
@@ -181,7 +182,7 @@ function AddOrEditSalesQuotationContent() {
       .then(([custJson, refJson, itemJson]) => {
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
         setReferrers(Array.isArray(refJson.data) ? refJson.data : []);
-        setCatalogItems(Array.isArray(itemJson.data) ? itemJson.data : []);
+        setCatalogItems(sortItemsBySide(Array.isArray(itemJson.data) ? itemJson.data : []));
       })
       .catch(() => {});
   }, [editId]);

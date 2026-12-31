@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import { sortItemsBySide } from "@/utils/itemOrder";
 import SearchableSelect from "@/components/SearchableSelect";
 import { isCashName, mobileKey, sameMobile } from "@/utils/mobile";
 import { useAuth } from "@/components/AuthContext";
@@ -191,7 +192,7 @@ export default function UpdateSalesInvoiceModal({
         const custJson = custRes && custRes.ok ? await custRes.json() : { data: [] };
         if (!active) return;
 
-        setCatalogItems(Array.isArray(itemsJson.data) ? itemsJson.data : []);
+        setCatalogItems(sortItemsBySide(Array.isArray(itemsJson.data) ? itemsJson.data : []));
         setCustomers(Array.isArray(custJson.data) ? custJson.data : []);
 
         const custName =

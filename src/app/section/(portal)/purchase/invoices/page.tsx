@@ -3,6 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getClientAuthHeaders } from "@/utils/clientAuth";
+import { sortItemsBySide } from "@/utils/itemOrder";
 import SearchableSelect from "@/components/SearchableSelect";
 import NumberInput from "@/components/NumberInput";
 import PremiumDatePicker from "@/components/PremiumDatePicker";
@@ -85,7 +86,7 @@ function AddOrEditPurchaseInvoiceContent() {
     ])
       .then(([supJson, itemJson]) => {
         setSuppliers(Array.isArray(supJson.data) ? supJson.data : []);
-        setCatalogItems(Array.isArray(itemJson.data) ? itemJson.data : []);
+        setCatalogItems(sortItemsBySide(Array.isArray(itemJson.data) ? itemJson.data : []));
       })
       .catch(() => {});
   }, [editId]);
