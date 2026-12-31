@@ -152,16 +152,12 @@ function mapApiInvoiceToRow(doc: ApiSalesInvoice): SalesInvoiceTableRow {
   const invoiceCreator =
     addedByObj?.fullName || addedByObj?.username;
 
-  const staffPrimary =
-    quotationCreator || invoiceCreator || staffObj?.name || "ADMIN";
-  const staffSecondary = quotationCreator
-    ? invoiceCreator && invoiceCreator !== staffPrimary
-      ? invoiceCreator
-      : staffObj?.name && staffObj.name !== staffPrimary
-        ? staffObj.name
-        : undefined
-    : staffObj?.name && staffObj.name !== staffPrimary
-      ? staffObj.name
+  // Black: who made the invoice (or converted the quotation into it).
+  // Red: who created the quotation, when that was someone else.
+  const staffPrimary = invoiceCreator || "ADMIN";
+  const staffSecondary =
+    quotationCreator && quotationCreator !== staffPrimary
+      ? quotationCreator
       : undefined;
 
   const lineStatuses = Array.isArray(doc.items)
